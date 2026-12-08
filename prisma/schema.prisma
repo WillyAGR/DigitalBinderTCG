@@ -9,7 +9,7 @@ datasource db {
   provider = "postgresql"
 }
 
-// Tipo de carta, para filtrar. Sale del catálogo (TCGdex o pokemontcg.io) al guardar la carta.
+// Tipo de carta, para filtrar. Sale del catálogo (TCGdex) al guardar la carta.
 enum CardKind {
   POKEMON
   ITEM          // Entrenador · Objeto
@@ -50,7 +50,7 @@ model Session {
 // Copia local de una carta del catálogo. Es común a todos los usuarios: lo que es de cada uno va en CollectionItem.
 model Card {
   id         String   @id @default(cuid())
-  language   String   // ES (TCGdex) | EN (pokemontcg.io)
+  language   String   // ES | EN (los dos de TCGdex)
   externalId String   // id en ese catálogo, p. ej. sv03-125
   name       String
   setName    String

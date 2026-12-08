@@ -14,7 +14,7 @@ export default async function AddPage() {
     <>
       <h1 className="text-2xl font-bold mb-1">Agregar cartas</h1>
       <p className="text-sm text-slate-600 mb-6">
-        Busca la carta en el catálogo (TCGdex en español o pokemontcg.io en inglés). El nombre, el set, el tipo y la imagen se traen de ahí.
+        Busca la carta en el catálogo de TCGdex, en español o en inglés. El nombre, el set, el tipo y la imagen se traen de ahí.
       </p>
       <AddCards decks={decks} lists={lists} />
     </>

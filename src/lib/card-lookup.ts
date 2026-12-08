@@ -1,9 +1,8 @@
 import "server-only";
 import type { CardKind } from "@/generated/prisma/enums";
 
-// Catálogos de donde salen los datos y el arte de las cartas (los mismos de Cartón Fino):
-//  - Español (ES): TCGdex (api.tcgdex.net).
-//  - Inglés (EN): pokemontcg.io (API v2). Una clave en POKEMONTCG_API_KEY sube el límite, pero no es obligatoria.
+// Catálogo de donde salen los datos, el arte y los precios de las cartas: TCGdex (api.tcgdex.net), en español o en inglés.
+// No pide clave. Los ids son los mismos en los dos idiomas (p. ej. sv03-125), pero no todas las cartas existen en los dos.
 
 export type Language = "EN" | "ES";
 export const LANGUAGES: Language[] = ["ES", "EN"];
@@ -54,13 +53,13 @@ const positive = (...xs: unknown[]) => {
 };
 
 const TIMEOUT = 15_000;
-const RETRY_DELAYS = [300, 800, 1500, 2500]; // pokemontcg.io falla seguido con 500/502 que se arreglan al reintentar
+const RETRY_DELAYS = [300, 800, 1500, 2500]; // TCGdex a veces responde 5xx ("no available server") y se arregla al reintentar
 
-async function getJson(url: string, headers: Record<string, string>): Promise<unknown | null> {
+async function getJson(url: string): Promise<unknown | null> {
   for (let attempt = 0; ; attempt++) {
     let res: Response | undefined;
     try {
-      res = await fetch(url, { headers: { Accept: "application/json", ...headers }, signal: AbortSignal.timeout(TIMEOUT), cache: "no-store" });
+      res = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(TIMEOUT), cache: "no-store" });
     } catch (e) {
       if (attempt >= RETRY_DELAYS.length) throw e; // red caída o tiempo agotado
     }
@@ -78,10 +77,17 @@ async function getJson(url: string, headers: Record<string, string>): Promise<un
 
 const norm = (s?: string) => (s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-/** TCGdex en español: category = Pokémon | Entrenador | Energía; trainerType = Objeto | Partidario | Estadio | Herramienta; energyType = Básico | Especial. */
+/**
+ * category = Pokémon | Entrenador / Trainer | Energía / Energy;
+ * trainerType = Objeto / Item | Partidario / Supporter | Estadio / Stadium | Herramienta / Tool;
+ * energyType = Básico / Normal | Especial / Special.
+ */
 function dexKind(c: { category?: string; trainerType?: string; energyType?: string }): CardKind {
   const cat = norm(c.category);
-  if (cat.startsWith("energ")) return norm(c.energyType).startsWith("especial") ? "SPECIAL_ENERGY" : "BASIC_ENERGY";
+  if (cat.startsWith("energ")) {
+    const e = norm(c.energyType);
+    return e.startsWith("especial") || e.startsWith("special") ? "SPECIAL_ENERGY" : "BASIC_ENERGY";
+  }
   if (cat.startsWith("entrenador") || cat.startsWith("trainer")) {
     const t = norm(c.trainerType);
     if (t.includes("partidario") || t.includes("supporter")) return "SUPPORTER";
@@ -93,84 +99,9 @@ function dexKind(c: { category?: string; trainerType?: string; energyType?: stri
   return "POKEMON";
 }
 
-/** pokemontcg.io: supertype = Pokémon | Trainer | Energy; subtypes = Item | Supporter | Stadium | Pokémon Tool | Basic | Special… */
-function ptcgKind(supertype?: string, subtypes: string[] = []): CardKind {
-  const sub = subtypes.map(norm);
-  const st = norm(supertype);
-  if (st === "energy") return sub.includes("special") ? "SPECIAL_ENERGY" : "BASIC_ENERGY";
-  if (st === "trainer") {
-    if (sub.includes("supporter")) return "SUPPORTER";
-    if (sub.includes("stadium")) return "STADIUM";
-    if (sub.some((s) => s.includes("tool"))) return "TOOL";
-    if (sub.includes("item")) return "ITEM";
-    return "TRAINER_OTHER";
-  }
-  return "POKEMON";
-}
+// ---------- TCGdex ----------
 
-// ---------- Inglés: pokemontcg.io ----------
-
-type PtcgCard = {
-  id: string; name: string; number: string; rarity?: string; supertype?: string; subtypes?: string[];
-  set: { id: string; name: string };
-  images?: { small?: string; large?: string };
-  tcgplayer?: { prices?: TcgPrices };
-  cardmarket?: { prices?: { trendPrice?: number | null; averageSellPrice?: number | null } };
-};
-
-const PTCG = "https://api.pokemontcg.io/v2/cards";
-const ptcgHeaders = (): Record<string, string> =>
-  process.env.POKEMONTCG_API_KEY ? { "X-Api-Key": process.env.POKEMONTCG_API_KEY } : {};
-const SELECT = "id,name,number,rarity,set,images,supertype,subtypes,tcgplayer,cardmarket";
-
-function fromPtcg(c: PtcgCard): CatalogCard {
-  return {
-    language: "EN",
-    externalId: c.id,
-    name: c.name,
-    setName: c.set.name,
-    number: c.number,
-    rarity: c.rarity ?? "Sin rareza",
-    kind: ptcgKind(c.supertype, c.subtypes),
-    imageUrl: c.images?.large ?? c.images?.small ?? null,
-    thumbUrl: c.images?.small ?? c.images?.large ?? null,
-    price: { ...pickUsd(c.tcgplayer?.prices), eur: positive(c.cardmarket?.prices?.trendPrice, c.cardmarket?.prices?.averageSellPrice) },
-  };
-}
-
-/** "sv3-125" o "sv3 125" → esa carta; "charizard ex 125" → nombre + número; "charizard ex" → por nombre. */
-function ptcgQuery(input: string): string | null {
-  const text = input.trim().toLowerCase();
-  const direct = text.match(/^([a-z]+[0-9]+[a-z0-9.]*)[\s-]+([a-z]*[0-9]+[a-z]*)$/);
-  if (direct) return `id:${direct[1]}-${direct[2]}`;
-
-  const words = text.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-  let number: string | undefined;
-  if (words.length > 1 && /^[a-z]{0,3}\d+[a-z]?$/.test(words.at(-1)!)) number = words.pop();
-  if (words.length === 0) return null;
-  const parts = words.map((w) => `name:${w}*`);
-  if (number) parts.push(`number:${number}`);
-  return parts.join(" ");
-}
-
-async function searchEnglish(input: string, page: number): Promise<SearchPage> {
-  const q = ptcgQuery(input);
-  if (!q) return { cards: [], total: 0 };
-  const params = { q, page: String(page), pageSize: String(SEARCH_PAGE_SIZE), orderBy: "-set.releaseDate", select: SELECT };
-  const json = (await getJson(`${PTCG}?${new URLSearchParams(params)}`, ptcgHeaders())) as { data?: PtcgCard[]; totalCount?: number } | null;
-  const cards = (json?.data ?? []).map(fromPtcg);
-  return { cards, total: json?.totalCount ?? cards.length };
-}
-
-async function getEnglish(id: string): Promise<CatalogCard | null> {
-  if (!/^[a-z0-9.]+-[a-z0-9]+$/i.test(id)) return null;
-  const json = (await getJson(`${PTCG}/${encodeURIComponent(id)}?select=${SELECT}`, ptcgHeaders())) as { data?: PtcgCard } | null;
-  return json?.data ? fromPtcg(json.data) : null;
-}
-
-// ---------- Español: TCGdex ----------
-
-const TCGDEX = "https://api.tcgdex.net/v2/es";
+const tcgdex = (language: Language) => `https://api.tcgdex.net/v2/${language === "ES" ? "es" : "en"}`;
 
 type DexBrief = { id: string; localId: string; name: string; image?: string };
 type DexCard = DexBrief & {
@@ -179,22 +110,33 @@ type DexCard = DexBrief & {
   pricing?: { tcgplayer?: TcgPrices | null; cardmarket?: { trend?: number | null; avg?: number | null; "trend-holo"?: number | null; "avg-holo"?: number | null } | null } | null;
 };
 
-// TCGdex también trae las cartas del juego de celular (TCG Pocket); no son cartas físicas.
-const isPocket = (c: { image?: string }) => (c.image ?? "").includes("/tcgp/");
-
-// Orden de los sets (la lista de TCGdex viene del más viejo al más nuevo), para mostrar primero lo reciente.
-let setOrder: { at: number; order: Map<string, number> } | undefined;
-async function getSetOrder(): Promise<Map<string, number>> {
-  if (setOrder && Date.now() - setOrder.at < 12 * 60 * 60 * 1000) return setOrder.order;
-  const sets = ((await getJson(`${TCGDEX}/sets`, {})) as { id: string }[] | null) ?? [];
-  setOrder = { at: Date.now(), order: new Map(sets.map((x, i) => [x.id, i])) };
-  return setOrder.order;
-}
 const setIdOf = (cardId: string) => cardId.slice(0, cardId.lastIndexOf("-"));
 
-function fromDex(c: DexCard): CatalogCard {
+// Orden de los sets (la lista de TCGdex viene del más viejo al más nuevo), para mostrar primero lo reciente,
+// y los sets del juego de celular (TCG Pocket), que no son cartas físicas y se quitan de los resultados.
+type SetInfo = { at: number; order: Map<string, number>; pocket: Set<string> };
+const setInfo = new Map<Language, SetInfo>();
+async function getSetInfo(language: Language): Promise<SetInfo> {
+  const cached = setInfo.get(language);
+  if (cached && Date.now() - cached.at < 12 * 60 * 60 * 1000) return cached;
+  const [sets, pocketSerie] = await Promise.all([
+    getJson(`${tcgdex(language)}/sets`) as Promise<{ id: string }[] | null>,
+    getJson(`${tcgdex(language)}/series/tcgp`) as Promise<{ sets?: { id: string }[] } | null>,
+  ]);
+  const info = {
+    at: Date.now(),
+    order: new Map((sets ?? []).map((x, i) => [x.id, i])),
+    pocket: new Set((pocketSerie?.sets ?? []).map((x) => x.id)),
+  };
+  setInfo.set(language, info);
+  return info;
+}
+const isPocket = (c: { id: string; image?: string }, pocket: Set<string>) =>
+  (c.image ?? "").includes("/tcgp/") || pocket.has(setIdOf(c.id));
+
+function fromDex(language: Language, c: DexCard): CatalogCard {
   return {
-    language: "ES",
+    language,
     externalId: c.id,
     name: c.name,
     setName: c.set.name,
@@ -210,23 +152,36 @@ function fromDex(c: DexCard): CatalogCard {
   };
 }
 
-async function getSpanish(id: string): Promise<CatalogCard | null> {
+async function getCard(language: Language, id: string): Promise<CatalogCard | null> {
   if (!/^[a-z0-9.-]+-[a-z0-9]+$/i.test(id)) return null;
-  const card = (await getJson(`${TCGDEX}/cards/${encodeURIComponent(id)}`, {})) as DexCard | null;
-  return card && !isPocket(card) ? fromDex(card) : null;
+  const card = (await getJson(`${tcgdex(language)}/cards/${encodeURIComponent(id)}`)) as DexCard | null;
+  return card && !(card.image ?? "").includes("/tcgp/") ? fromDex(language, card) : null;
 }
 
-/** "sv03-125" → esa carta; "pikachu 57" → nombre + número; "charizard ex", "poción" → por nombre en español. */
-async function searchSpanish(input: string, page: number): Promise<SearchPage> {
+/**
+ * Formas en que se puede escribir el código de un set: tal cual ("sv03"), y la de pokemontcg.io,
+ * que no pone el cero ni el punto ("sv3" → "sv03", "sv3pt5" → "sv03.5", "me2" → "me02").
+ */
+function setIdCandidates(set: string): string[] {
+  const out = [set];
+  const m = set.match(/^([a-z]+)(\d+)(?:pt(\d+))?$/);
+  if (m) out.push(`${m[1]}${m[2].padStart(2, "0")}${m[3] ? `.${m[3]}` : ""}`);
+  return [...new Set(out)];
+}
+
+/** "sv03-125" (o "sv3-125") → esa carta; "pikachu 57" → nombre + número; "charizard ex", "poción" → por nombre. */
+async function searchDex(language: Language, input: string, page: number): Promise<SearchPage> {
   const text = input.trim().toLowerCase();
 
   const direct = text.match(/^([a-z]+[0-9]+[a-z0-9.]*)[\s-]+([a-z]*[0-9]+[a-z]*)$/);
   if (direct) {
     const [, set, num] = direct;
     // El número puede venir con ceros a la izquierda en TCGdex ("006"): se prueban las dos formas.
-    for (const n of [...new Set([num, num.padStart(3, "0")])]) {
-      const card = await getSpanish(`${set}-${n}`);
-      if (card) return { cards: [card], total: 1 };
+    for (const s of setIdCandidates(set)) {
+      for (const n of [...new Set([num, num.padStart(3, "0")])]) {
+        const card = await getCard(language, `${s}-${n}`);
+        if (card) return { cards: [card], total: 1 };
+      }
     }
   }
 
@@ -237,17 +192,17 @@ async function searchSpanish(input: string, page: number): Promise<SearchPage> {
   if (name.length < 2) return { cards: [], total: 0 };
 
   // TCGdex devuelve todas las coincidencias en una sola respuesta corta (id, nombre, imagen): se ordenan y se pagina aquí.
-  const url = `${TCGDEX}/cards?${new URLSearchParams({ name, "pagination:itemsPerPage": "5000" })}`;
-  const [list, order] = await Promise.all([getJson(url, {}) as Promise<DexBrief[] | null>, getSetOrder()]);
+  const url = `${tcgdex(language)}/cards?${new URLSearchParams({ name, "pagination:itemsPerPage": "5000" })}`;
+  const [list, { order, pocket }] = await Promise.all([getJson(url) as Promise<DexBrief[] | null>, getSetInfo(language)]);
   const sameNumber = (localId: string) =>
     !number || localId.toLowerCase() === number || (/^\d+$/.test(number) && Number(localId) === Number(number));
   const briefs = (list ?? [])
-    .filter((c) => !isPocket(c) && sameNumber(c.localId))
+    .filter((c) => !isPocket(c, pocket) && sameNumber(c.localId))
     .sort((a, b) => (order.get(setIdOf(b.id)) ?? -1) - (order.get(setIdOf(a.id)) ?? -1));
   const slice = briefs.slice((page - 1) * SEARCH_PAGE_SIZE, page * SEARCH_PAGE_SIZE);
 
   // El listado no trae set, rareza, tipo ni precio: se pide el detalle de las de esta página (en paralelo).
-  const cards = await Promise.all(slice.map((b) => getSpanish(b.id).catch(() => null)));
+  const cards = await Promise.all(slice.map((b) => getCard(language, b.id).catch(() => null)));
   return { cards: cards.filter((c): c is CatalogCard => c !== null), total: briefs.length };
 }
 
@@ -255,8 +210,7 @@ async function searchSpanish(input: string, page: number): Promise<SearchPage> {
 
 /** Busca en el catálogo; page empieza en 1 y trae SEARCH_PAGE_SIZE cartas. */
 export const searchCatalog = (language: Language, input: string, page = 1): Promise<SearchPage> =>
-  language === "ES" ? searchSpanish(input, page) : searchEnglish(input, page);
+  searchDex(language, input, page);
 
 /** Vuelve a pedir la carta al catálogo: al guardar no se confía en lo que mande el navegador. */
-export const getCatalogCard = (language: Language, externalId: string) =>
-  language === "ES" ? getSpanish(externalId) : getEnglish(externalId);
+export const getCatalogCard = (language: Language, externalId: string) => getCard(language, externalId);

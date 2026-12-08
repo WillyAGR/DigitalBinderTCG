@@ -37,7 +37,7 @@ Si Cartón Fino ya está corriendo en el puerto 3000: `npm run dev -- -p 3001`.
 ## Qué hace
 
 - **Cuentas**: se entra con usuario y contraseña. No hay roles: cada usuario ve y cambia solo lo suyo. El registro por la web está apagado (`/registro` da 404); se abre con `REGISTRO_ABIERTO=true`.
-- **Agregar cartas** (`/agregar`): salen todas las coincidencias del catálogo, de 30 en 30, con un botón "Cargar más". Se buscan en TCGdex (español) o pokemontcg.io (inglés), igual que en la tienda. Del catálogo salen el nombre, el set, el tipo y la imagen. Al guardar puedes:
+- **Agregar cartas** (`/agregar`): salen todas las coincidencias del catálogo, de 30 en 30, con un botón "Cargar más". Se buscan en TCGdex, en español o en inglés. Del catálogo salen el nombre, el set, el tipo y la imagen. Al guardar puedes:
   - sumar copias a tu colección,
   - meterla en un deck,
   - agregarla a una lista.
@@ -76,7 +76,7 @@ Si Cartón Fino ya está corriendo en el puerto 3000: `npm run dev -- -p 3001`.
 - `prisma/schema.prisma`: User, Session, Card (caché del catálogo, común a todos), CollectionItem, Tag, CollectionTag, CardList, ListItem, Deck, DeckCard.
 - `src/app/(auth)`: login y registro, con sus acciones.
 - `src/app/(app)`: la app (pide sesión); `src/app/(app)/actions.ts` tiene todas las acciones de la app.
-- `src/lib/card-lookup.ts`: búsqueda en TCGdex y pokemontcg.io, y el tipo de cada carta.
+- `src/lib/card-lookup.ts`: búsqueda en TCGdex (español e inglés), y el tipo de cada carta.
 - `src/lib/binder.ts`: cálculo de la pila y guardado de cartas del catálogo.
 - `src/lib/card-kinds.ts`: nombres de los tipos y filtros; `src/lib/tags.ts`: colores de tags.
 - `src/proxy.ts`: sin cookie de sesión, manda al login. La sesión se valida de verdad en el layout y en cada acción.
@@ -104,7 +104,7 @@ Para 4 personas alcanza con los planes gratuitos: **Neon** para la base de datos
    git init; git add .; git commit -m "Digital TCG Binder"
    gh repo create digital-tcg-binder --private --source . --push
    ```
-5. **Vercel**: entra con tu GitHub en https://vercel.com, *Add New → Project*, elige el repositorio. En *Environment Variables* pon `DATABASE_URL` (la de Neon). Opcional: `POKEMONTCG_API_KEY`. **No** pongas `REGISTRO_ABIERTO`. Dale *Deploy*.
+5. **Vercel**: entra con tu GitHub en https://vercel.com, *Add New → Project*, elige el repositorio. En *Environment Variables* pon `DATABASE_URL` (la de Neon). **No** pongas `REGISTRO_ABIERTO`. Dale *Deploy*.
 6. Te queda una dirección tipo `https://digital-tcg-binder.vercel.app`. Pásales la dirección, su usuario y su contraseña; que cada uno la cambie en **Mi cuenta**.
 
 Cada `git push` vuelve a publicar la app. Si cambias `prisma/schema.prisma`, crea la migración en tu PC (`npm run db:migrate`) y antes de publicar corre el paso 2 otra vez (`migrate deploy` contra Neon).
@@ -120,4 +120,5 @@ Contraseñas con argon2. En la base solo se guarda el hash del token de sesión,
 - La misma carta en español y en inglés son cartas distintas: un deck con la versión en inglés no descuenta la de español.
 - No se guarda acabado (holo, reverse) ni condición por copia, así que el precio es el de la versión base. Se puede agregar si hace falta.
 - Los precios de cartas en español son los de la misma carta en TCGplayer y Cardmarket (la impresión en inglés): son una referencia, no el precio local.
-- pokemontcg.io a veces responde 502; la búsqueda reintenta, pero si sigue caído, busca en español o vuelve a intentar.
+- TCGdex a veces responde "no available server"; la búsqueda reintenta, pero si sigue caído, vuelve a intentar en un rato.
+- Las cartas en inglés guardadas antes con pokemontcg.io se pasan a TCGdex con `npm run cards:en-tcgdex` (ver `scripts/migrate-en-tcgdex.ts`).

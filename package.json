@@ -11,7 +11,8 @@
     "db:migrate": "prisma migrate dev",
     "db:studio": "prisma studio",
     "typecheck": "tsc --noEmit",
-    "user:create": "tsx scripts/create-user.ts"
+    "user:create": "tsx scripts/create-user.ts",
+    "cards:en-tcgdex": "tsx --conditions=react-server scripts/migrate-en-tcgdex.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",

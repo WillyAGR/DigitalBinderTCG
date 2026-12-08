@@ -10,7 +10,7 @@ type Option = { id: string; name: string };
 
 const HINTS = {
   ES: 'En español: "charizard ex", "poción", "pikachu 57" o el código de TCGdex "sv03-125"',
-  EN: 'En inglés: "charizard ex", "potion", "pikachu 57" o el código de pokemontcg.io "sv3-125"',
+  EN: 'En inglés: "charizard ex", "potion", "pikachu 57" o el código de TCGdex "sv03-125"',
 } as const;
 
 export default function AddCards({ decks, lists }: { decks: Option[]; lists: Option[] }) {
@@ -111,7 +111,7 @@ function AddPanel({ card, decks, lists, onClose }: { card: SearchResult; decks: 
             <p className="text-sm text-slate-600">{card.setName} · #{card.number} · {card.rarity}</p>
             <div className="mt-1 flex items-center gap-2 text-xs text-slate-500">
               <KindBadge kind={card.kind} />
-              {card.language === "ES" ? "Español · TCGdex" : "Inglés · pokemontcg.io"}: {card.externalId}
+              {card.language === "ES" ? "Español" : "Inglés"} · TCGdex: {card.externalId}
             </div>
             <p className="mt-2 text-sm">
               {card.price.usd != null ? (

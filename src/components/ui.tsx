@@ -17,7 +17,7 @@ export function TagChip({ name, color }: { name: string; color: string }) {
   return <span className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-medium ${tagClass(color)}`}>{name}</span>;
 }
 
-/** Arte de la carta (viene de TCGdex o pokemontcg.io), o un recuadro si no hay imagen. */
+/** Arte de la carta (viene de TCGdex), o un recuadro si no hay imagen. */
 export function CardArt({ src, alt, className = "" }: { src: string | null; alt: string; className?: string }) {
   if (!src) {
     return <div className={`aspect-[733/1024] rounded-md bg-slate-200 flex items-center justify-center text-xs text-slate-500 ${className}`}>Sin imagen</div>;
