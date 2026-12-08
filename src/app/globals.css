@@ -1,0 +1,15 @@
+@import "tailwindcss";
+
+/* Colores del Binder: tinta morada oscura de base, violeta para botones y dorado de acento. */
+@theme {
+  --color-ink: #1a1433;
+  --color-ink-2: #2a2150;
+  --color-brand: #6d28d9;
+  --color-brand-dark: #5b21b6;
+  --color-gold: #facc15;
+  --font-sans: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+}
+
+body {
+  font-family: var(--font-sans);
+}

@@ -1,0 +1,164 @@
+// Digital TCG Binder: la colección personal de cartas Pokémon de cada usuario, sus listas, tags y decks.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// Tipo de carta, para filtrar. Sale del catálogo (TCGdex o pokemontcg.io) al guardar la carta.
+enum CardKind {
+  POKEMON
+  ITEM          // Entrenador · Objeto
+  SUPPORTER     // Entrenador · Partidario
+  STADIUM       // Entrenador · Estadio
+  TOOL          // Entrenador · Herramienta (equipable)
+  TRAINER_OTHER // Entrenador de otro tipo (cartas viejas o raras)
+  BASIC_ENERGY
+  SPECIAL_ENERGY
+}
+
+// Las cuentas se crean con `npm run user:create` (el registro desde la web está apagado salvo REGISTRO_ABIERTO=true).
+model User {
+  id           String   @id @default(cuid())
+  username     String   @unique // con lo que se inicia sesión, en minúsculas: william, adrian…
+  name         String
+  passwordHash String
+  createdAt    DateTime @default(now())
+
+  sessions   Session[]
+  collection CollectionItem[]
+  tags       Tag[]
+  lists      CardList[]
+  decks      Deck[]
+}
+
+// En la cookie va el token; aquí solo su hash (sha256), así una copia de la base no sirve para entrar.
+model Session {
+  id        String   @id // sha256 del token, en hex
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+// Copia local de una carta del catálogo. Es común a todos los usuarios: lo que es de cada uno va en CollectionItem.
+model Card {
+  id         String   @id @default(cuid())
+  language   String   // ES (TCGdex) | EN (pokemontcg.io)
+  externalId String   // id en ese catálogo, p. ej. sv03-125
+  name       String
+  setName    String
+  number     String
+  rarity     String
+  kind       CardKind
+  imageUrl   String?
+  thumbUrl   String?
+
+  // Precio de referencia del catálogo, por copia. Se refresca solo (ver src/lib/binder.ts) o con "Actualizar precios".
+  priceUsd       Float?    // TCGplayer, precio de mercado, en dólares
+  priceVariant   String?   // de qué versión es el precio en dólares: normal | holofoil | reverseHolofoil | …
+  priceEur       Float?    // Cardmarket (tendencia), en euros: respaldo si no hay precio en dólares
+  priceUpdatedAt DateTime?
+
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  owned     CollectionItem[]
+  listItems ListItem[]
+  deckCards DeckCard[]
+
+  @@unique([language, externalId])
+  @@index([name])
+}
+
+// Cuántas copias tiene un usuario de una carta. Una fila por usuario y carta; los tags van aquí.
+model CollectionItem {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cardId    String
+  card      Card     @relation(fields: [cardId], references: [id])
+  quantity  Int      @default(0)
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tags CollectionTag[]
+
+  @@unique([userId, cardId])
+}
+
+model Tag {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  color     String   @default("slate") // nombre de un color de la paleta (ver src/lib/tags.ts)
+  createdAt DateTime @default(now())
+
+  items CollectionTag[]
+
+  @@unique([userId, name])
+}
+
+model CollectionTag {
+  itemId String
+  item   CollectionItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  tagId  String
+  tag    Tag            @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([itemId, tagId])
+}
+
+// Lista libre: "quiero conseguir", "para cambiar", "favoritas"… Puede tener cartas que no tienes.
+model CardList {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  items ListItem[]
+}
+
+model ListItem {
+  listId   String
+  list     CardList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  cardId   String
+  card     Card     @relation(fields: [cardId], references: [id])
+  quantity Int      @default(1)
+  addedAt  DateTime @default(now())
+
+  @@id([listId, cardId])
+}
+
+// Un deck armado. Las copias que usa se descuentan de la pila (lo que tienes libre).
+model Deck {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  cards DeckCard[]
+}
+
+model DeckCard {
+  deckId   String
+  deck     Deck   @relation(fields: [deckId], references: [id], onDelete: Cascade)
+  cardId   String
+  card     Card   @relation(fields: [cardId], references: [id])
+  quantity Int
+
+  @@id([deckId, cardId])
+}

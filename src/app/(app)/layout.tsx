@@ -1,0 +1,34 @@
+import Link from "next/link";
+import Form from "next/form";
+import AppNav from "@/components/AppNav";
+import Logo from "@/components/Logo";
+import { requireUser } from "@/lib/auth";
+
+export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  const user = await requireUser();
+  return (
+    <>
+      <header className="sticky top-0 z-40 shadow-sm">
+        <div className="bg-ink text-white">
+          <div className="max-w-7xl mx-auto flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2 md:gap-6 px-4 py-2.5 sm:py-3">
+            <Link href="/coleccion" className="shrink-0 flex items-center gap-2" aria-label="Digital TCG Binder, mi colección">
+              <Logo />
+              <span className="font-extrabold tracking-wide leading-tight text-sm sm:text-base">DIGITAL<br /><span className="text-gold">TCG BINDER</span></span>
+            </Link>
+            <Form action="/coleccion" className="order-last sm:order-none basis-full sm:basis-auto flex-1 flex min-w-0">
+              <label htmlFor="buscar" className="sr-only">Buscar en mi colección</label>
+              <input id="buscar" name="q" type="search" placeholder="Busca en tu colección, p. ej. Charizard"
+                className="flex-1 min-w-0 rounded-l-md bg-white text-slate-900 placeholder:text-slate-400 px-4 py-2 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-gold" />
+              <button className="rounded-r-md bg-brand hover:bg-brand-dark px-4 text-sm font-semibold">Buscar</button>
+            </Form>
+            <Link href="/cuenta" className="ml-auto sm:ml-0 shrink-0 text-sm text-violet-100 hover:text-white">
+              <span className="hidden md:inline">Hola, </span>{user.name.split(" ")[0]}
+            </Link>
+          </div>
+        </div>
+        <AppNav />
+      </header>
+      <main className="flex-1 max-w-7xl mx-auto w-full px-4 py-6">{children}</main>
+    </>
+  );
+}
