@@ -8,7 +8,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <Logo className="h-12 w-12" />
         <span className="leading-tight">
           <span className="block text-xl font-extrabold tracking-wide">DIGITAL TCG BINDER</span>
-          <span className="block text-xs text-violet-200">Tu colección, tus listas y tus decks</span>
+          <span className="block text-xs text-white/70">Tu colección, tus listas y tus decks</span>
         </span>
       </Link>
       <div className="w-full max-w-sm">{children}</div>

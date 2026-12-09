@@ -5,7 +5,8 @@ import { requireUser } from "@/lib/auth";
 import { ownedCounts } from "@/lib/binder";
 import StateForm from "@/components/StateForm";
 import AddFromCollection from "@/components/AddFromCollection";
-import { CardArt, KindBadge, LangBadge, Stepper, inputCls, labelCls } from "@/components/ui";
+import { CardArt, KindBadge, LangBadge, btnPrimary, inputCls, labelCls } from "@/components/ui";
+import { ConfirmButton, Stepper } from "@/components/FormButtons";
 import { adjustListItemAction, deleteListAction, updateListAction } from "../../actions";
 import { priceText, sumUsd, usd } from "@/lib/format";
 
@@ -34,7 +35,12 @@ export default async function ListPage({ params, searchParams }: { params: Promi
       <nav className="text-xs text-slate-500 mb-3">
         <Link href="/listas" className="hover:underline">Mis listas</Link> <span className="mx-1">›</span> {list.name}
       </nav>
-      <h1 className="text-2xl font-bold">{list.name}</h1>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <h1 className="text-2xl font-bold">{list.name}</h1>
+        {list.items.length > 0 && (
+          <Link href={`/listas/${list.id}/compartir`} className={btnPrimary}>Imagen “Ando buscando”</Link>
+        )}
+      </div>
       {list.description && <p className="text-sm text-slate-600">{list.description}</p>}
       <p className="text-sm text-slate-500 mb-5">
         {list.items.length} {list.items.length === 1 ? "carta" : "cartas"} · vale <strong className="text-slate-900">{usd(value.total)}</strong>
@@ -45,15 +51,15 @@ export default async function ListPage({ params, searchParams }: { params: Promi
       <div className="flex flex-col lg:flex-row gap-6">
         <div className="flex-1 min-w-0">
           {list.items.length === 0 ? (
-            <div className="rounded-lg border border-slate-200 bg-white p-10 text-center text-slate-600">
-              La lista está vacía. Agrega cartas de tu colección, o desde <Link href="/agregar" className="text-brand hover:underline">Agregar cartas</Link>.
+            <div className="rounded-lg border border-slate-200 bg-surface p-10 text-center text-slate-600">
+              La lista está vacía. Agrega cartas de tu colección, o desde <Link href="/agregar" className="text-brand-ink hover:underline">Agregar cartas</Link>.
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-4">
               {list.items.map(({ card, quantity }) => {
                 const have = owned.get(card.id) ?? 0;
                 return (
-                  <article key={card.id} className="flex flex-col rounded-lg border border-slate-200 bg-white p-2">
+                  <article key={card.id} className="flex flex-col rounded-lg border border-slate-200 bg-surface p-2">
                     <Link href={`/carta/${card.id}`}><CardArt src={card.thumbUrl} alt={card.name} /></Link>
                     <p className="mt-2 text-sm font-semibold truncate">{card.name}</p>
                     <p className="text-[11px] text-slate-500 truncate">{card.setName} · #{card.number}</p>
@@ -77,7 +83,7 @@ export default async function ListPage({ params, searchParams }: { params: Promi
             action={adjustListItemAction} hidden={{ listId: list.id }}
             already={new Map(list.items.map((i) => [i.card.id, i.quantity]))}
           />
-          <section className="rounded-lg border border-slate-200 bg-white p-4">
+          <section className="rounded-lg border border-slate-200 bg-surface p-4">
             <h2 className="font-semibold mb-3">Datos de la lista</h2>
             <StateForm action={updateListAction} submit="Guardar" className="flex flex-col gap-3">
               <input type="hidden" name="id" value={list.id} />
@@ -86,7 +92,7 @@ export default async function ListPage({ params, searchParams }: { params: Promi
             </StateForm>
             <form action={deleteListAction} className="mt-4 pt-4 border-t border-slate-100">
               <input type="hidden" name="id" value={list.id} />
-              <button className="text-sm text-rose-700 hover:underline">Borrar esta lista</button>
+              <ConfirmButton confirm="¿Borrar esta lista? Las cartas de tu colección no cambian.">Borrar esta lista</ConfirmButton>
             </form>
           </section>
         </aside>

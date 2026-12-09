@@ -6,12 +6,17 @@ import {
   MIN_PASSWORD, USERNAME_RE, createSession, destroySession, dummyVerify, hashPassword,
   normalizeUsername, registrationOpen, verifyPassword,
 } from "@/lib/auth";
-import { hit, reset } from "@/lib/rate-limit";
+import { cleanupExpired, hit, reset } from "@/lib/rate-limit";
 import { Prisma } from "@/generated/prisma/client";
 
 const WINDOW = 15 * 60 * 1000; // 15 minutos
 
-const clientIp = async () => (await headers()).get("x-forwarded-for")?.split(",")[0].trim() || "local";
+// IP del cliente. En Vercel, x-real-ip y x-forwarded-for los pone Vercel (reemplaza lo que mande el navegador),
+// así que no se pueden falsificar para saltarse el límite por IP.
+const clientIp = async () => {
+  const h = await headers();
+  return (h.get("x-real-ip") || h.get("x-forwarded-for")?.split(",")[0] || "local").trim().slice(0, 64);
+};
 
 // ---------- Iniciar sesión ----------
 
@@ -24,15 +29,15 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
 
   // Máximo 5 intentos por usuario y 20 por IP cada 15 minutos.
   const ip = await clientIp();
-  const okUser = hit(`login:user:${username}`, 5, WINDOW);
-  const okIp = hit(`login:ip:${ip}`, 20, WINDOW);
+  const [okUser, okIp] = await Promise.all([hit(`login:user:${username}`, 5, WINDOW), hit(`login:ip:${ip}`, 20, WINDOW)]);
   if (!okUser || !okIp) return { error: "Demasiados intentos. Espera 15 minutos e intenta de nuevo.", username };
 
   const user = await prisma.user.findUnique({ where: { username }, select: { id: true, passwordHash: true } });
   const valid = user ? await verifyPassword(user.passwordHash, password) : await dummyVerify(password);
   if (!user || !valid) return { error: "Usuario o contraseña incorrectos.", username };
 
-  reset(`login:user:${username}`);
+  await reset(`login:user:${username}`);
+  await cleanupExpired().catch(() => {});
   await createSession(user.id);
   redirect("/coleccion");
 }
@@ -61,7 +66,7 @@ export async function register(_prev: RegisterState, formData: FormData): Promis
   if (password !== confirm) return { error: "Las contraseñas no coinciden.", ...keep };
 
   // Máximo 5 cuentas nuevas por IP cada hora, para frenar registros automáticos.
-  if (!hit(`register:ip:${await clientIp()}`, 5, 60 * 60 * 1000)) return { error: "Demasiados registros desde esta conexión. Intenta más tarde.", ...keep };
+  if (!(await hit(`register:ip:${await clientIp()}`, 5, 60 * 60 * 1000))) return { error: "Demasiados registros desde esta conexión. Intenta más tarde.", ...keep };
 
   let userId: string;
   try {

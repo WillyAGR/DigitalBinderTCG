@@ -2,10 +2,11 @@
 import { useActionState } from "react";
 import Link from "next/link";
 import { login, register, type LoginState, type RegisterState } from "./actions";
+import { btnPrimary } from "@/components/ui";
 
-const input = "rounded-md border border-slate-300 bg-white px-3 py-2.5 text-base text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand";
+const input = "rounded-lg border border-slate-300 bg-surface px-3 py-2.5 text-base text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand";
 const label = "flex flex-col gap-1 text-sm font-medium text-slate-700";
-const button = "rounded-md bg-brand text-white font-semibold py-2.5 hover:bg-brand-dark disabled:opacity-50";
+const button = `${btnPrimary} w-full`;
 
 export function LoginForm() {
   const [state, action, pending] = useActionState<LoginState, FormData>(login, {});

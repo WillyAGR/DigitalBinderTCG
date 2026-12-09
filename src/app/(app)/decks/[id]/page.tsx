@@ -6,7 +6,8 @@ import { deckUsage, ownedCounts } from "@/lib/binder";
 import { KIND_LABEL, KIND_ORDER } from "@/lib/card-kinds";
 import StateForm from "@/components/StateForm";
 import AddFromCollection from "@/components/AddFromCollection";
-import { CardArt, Stepper, inputCls, labelCls } from "@/components/ui";
+import { CardArt, btnPrimary, btnSecondary, inputCls, labelCls } from "@/components/ui";
+import { ConfirmButton, Stepper } from "@/components/FormButtons";
 import { adjustDeckCardAction, deleteDeckAction, refreshPricesAction, updateDeckAction } from "../../actions";
 import { priceText, sumUsd, usd } from "@/lib/format";
 
@@ -65,7 +66,14 @@ export default async function DeckPage({ params, searchParams }: { params: Promi
             {shared > 0 && <span className="text-amber-700"> · {shared} compartidas con otros decks</span>}
           </p>
         </div>
-        <div className="flex flex-wrap items-end gap-6">
+        <div className="flex flex-col items-end gap-3 ml-auto">
+        <div className="flex flex-wrap justify-end gap-2">
+          <Link href={`/importar?deck=${deck.id}`} className={btnSecondary}>Importar lista</Link>
+          {missing > 0 && (
+            <Link href={`/decks/${deck.id}/compartir`} className={btnPrimary}>Imagen “Ando buscando”</Link>
+          )}
+        </div>
+        <div className="flex flex-wrap items-end justify-end gap-6">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Valor del deck</p>
             <p className="text-2xl font-bold">{usd(value.total)}</p>
@@ -77,7 +85,8 @@ export default async function DeckPage({ params, searchParams }: { params: Promi
             </div>
           )}
           <StateForm action={refreshPricesAction} submit="Actualizar precios" pending="Actualizando…" className="flex flex-col items-start gap-1"
-            buttonClass="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50">{null}</StateForm>
+            variant="secondary">{null}</StateForm>
+        </div>
         </div>
       </div>
       {(value.sinPrecio > 0 || toBuy.sinPrecio > 0) && (
@@ -87,10 +96,10 @@ export default async function DeckPage({ params, searchParams }: { params: Promi
       <div className="flex flex-col lg:flex-row gap-6">
         <div className="flex-1 min-w-0 flex flex-col gap-5">
           {groups.length === 0 && (
-            <div className="rounded-lg border border-slate-200 bg-white p-10 text-center text-slate-600">El deck está vacío. Busca cartas de tu colección a la derecha.</div>
+            <div className="rounded-lg border border-slate-200 bg-surface p-10 text-center text-slate-600">El deck está vacío. Busca cartas de tu colección a la derecha.</div>
           )}
           {groups.map((g) => (
-            <section key={g.kind} className="rounded-lg border border-slate-200 bg-white">
+            <section key={g.kind} className="rounded-lg border border-slate-200 bg-surface">
               <h2 className="px-4 py-2 border-b border-slate-200 font-semibold flex justify-between">
                 {KIND_LABEL[g.kind]} <span className="text-slate-500 font-normal">{g.rows.reduce((s, r) => s + r.quantity, 0)}</span>
               </h2>
@@ -132,7 +141,7 @@ export default async function DeckPage({ params, searchParams }: { params: Promi
             already={new Map(rows.map((r) => [r.card.id, r.quantity]))}
           />
 
-          <section className="rounded-lg border border-slate-200 bg-white p-4">
+          <section className="rounded-lg border border-slate-200 bg-surface p-4">
             <h2 className="font-semibold mb-3">Datos del deck</h2>
             <StateForm action={updateDeckAction} submit="Guardar" className="flex flex-col gap-3">
               <input type="hidden" name="id" value={deck.id} />
@@ -141,7 +150,7 @@ export default async function DeckPage({ params, searchParams }: { params: Promi
             </StateForm>
             <form action={deleteDeckAction} className="mt-4 pt-4 border-t border-slate-100">
               <input type="hidden" name="id" value={deck.id} />
-              <button className="text-sm text-rose-700 hover:underline">Borrar este deck (las cartas vuelven a la pila)</button>
+              <ConfirmButton confirm="¿Borrar este deck? Las cartas vuelven a la pila.">Borrar este deck</ConfirmButton>
             </form>
           </section>
         </aside>

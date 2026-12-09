@@ -1,4 +1,6 @@
 import type { Metadata, Viewport } from "next";
+import { getCurrentUser } from "@/lib/auth";
+import { colorModeOf, themeOf } from "@/lib/themes";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -8,13 +10,18 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "TCG Binder", statusBarStyle: "black" },
 };
 
-// Color de la barra del navegador en el celular (el mismo del encabezado).
-export const viewport: Viewport = { themeColor: "#1a1433" };
+// Color de la barra del navegador en el celular: el del encabezado del tema del usuario.
+export async function generateViewport(): Promise<Viewport> {
+  const user = await getCurrentUser();
+  return { themeColor: themeOf(user?.theme).ink };
+}
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // El tema va en <html> para que también pinte el fondo de la página (ver los [data-theme] de globals.css).
+  const user = await getCurrentUser();
   return (
-    <html lang="es">
-      <body className="bg-slate-100 text-slate-900 antialiased min-h-screen flex flex-col">{children}</body>
+    <html lang="es" data-theme={themeOf(user?.theme).id} data-mode={colorModeOf(user?.colorMode)}>
+      <body className="bg-page text-slate-900 antialiased min-h-screen flex flex-col">{children}</body>
     </html>
   );
 }

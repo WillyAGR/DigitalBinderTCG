@@ -27,6 +27,8 @@ model User {
   username     String   @unique // con lo que se inicia sesión, en minúsculas: william, adrian…
   name         String
   passwordHash String
+  theme        String   @default("binder") // tema de color que eligió (ver src/lib/themes.ts)
+  colorMode    String   @default("auto")   // auto (como el sistema) | light | dark
   createdAt    DateTime @default(now())
 
   sessions   Session[]
@@ -161,4 +163,14 @@ model DeckCard {
   quantity Int
 
   @@id([deckId, cardId])
+}
+
+// Límite de intentos (login, cambio de contraseña, importar…). En la base y no en memoria: en Vercel hay varias
+// instancias del servidor y cada una tendría su propio contador. Ver src/lib/rate-limit.ts.
+model RateLimit {
+  key     String   @id // p. ej. "login:user:william" o "login:ip:1.2.3.4"
+  count   Int
+  resetAt DateTime
+
+  @@index([resetAt])
 }

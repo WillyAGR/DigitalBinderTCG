@@ -2,8 +2,51 @@ import type { CardKind } from "@/generated/prisma/enums";
 import { KIND_BADGE, KIND_LABEL } from "@/lib/card-kinds";
 import { tagClass } from "@/lib/tags";
 
-export const inputCls = "rounded-md border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand";
+export const inputCls = "rounded-lg border border-slate-300 bg-surface px-3 py-2 text-base sm:text-sm text-slate-900 shadow-xs focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/30";
 export const labelCls = "flex flex-col gap-1 text-sm font-medium text-slate-700";
+
+// ---------- Botones ----------
+// Todos del mismo alto (más altos en el celular, para el dedo), con efecto al apretar y anillo al navegar con teclado.
+
+const btnBase =
+  "inline-flex items-center justify-center gap-2 rounded-lg font-semibold text-sm whitespace-nowrap select-none cursor-pointer " +
+  "h-11 sm:h-9 px-4 transition duration-150 active:scale-[.97] " +
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 " +
+  "disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100";
+
+/** Acción principal de la pantalla: Guardar, Buscar, Crear… */
+export const btnPrimary = `${btnBase} bg-brand text-on-brand shadow-sm hover:bg-brand-dark hover:shadow`;
+/** Acción secundaria: Cargar más, Aplicar, Cerrar sesión… */
+export const btnSecondary = `${btnBase} border border-slate-300 bg-surface text-slate-800 shadow-xs hover:bg-slate-50 hover:border-slate-400`;
+/** Borrar o quitar algo. */
+export const btnDanger = `${btnBase} border border-rose-200 bg-surface text-rose-700 hover:bg-rose-50 hover:border-rose-300`;
+/** Versión chica de cualquiera de los anteriores (en tarjetas y filas). */
+export const btnSm = "h-9 sm:h-8 px-3 text-xs";
+
+/** Ruedita de "cargando" para poner dentro de un botón. */
+export function Spinner({ className = "" }: { className?: string }) {
+  return <span aria-hidden className={`inline-block size-4 rounded-full border-2 border-current border-r-transparent animate-spin ${className}`} />;
+}
+
+/** Botones pegados para elegir una opción (p. ej. Español | Inglés). Funciona dentro de un formulario: manda `name`. */
+export function Segmented<T extends string>({ name, label, value, options, onChange }: {
+  name: string;
+  label: string;
+  value: T;
+  options: readonly (readonly [T, string])[];
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className="inline-flex h-11 sm:h-9 rounded-lg border border-slate-300 bg-surface p-0.5 text-sm shadow-xs">
+      {options.map(([v, text]) => (
+        <label key={v} className={`flex items-center px-3 rounded-md cursor-pointer transition has-focus-visible:ring-2 has-focus-visible:ring-brand ${value === v ? "bg-brand text-on-brand font-semibold shadow-sm" : "text-slate-600 hover:bg-slate-100"}`}>
+          <input type="radio" name={name} value={v} checked={value === v} onChange={() => onChange(v)} className="sr-only" />
+          {text}
+        </label>
+      ))}
+    </div>
+  );
+}
 
 export function KindBadge({ kind }: { kind: CardKind }) {
   return <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${KIND_BADGE[kind]}`}>{KIND_LABEL[kind]}</span>;
@@ -24,25 +67,6 @@ export function CardArt({ src, alt, className = "" }: { src: string | null; alt:
   }
   // eslint-disable-next-line @next/next/no-img-element -- arte de catálogos externos
   return <img src={src} alt={alt} loading="lazy" className={`aspect-[733/1024] w-full object-contain rounded-md ${className}`} />;
-}
-
-/** Botones − n + que mandan delta=-1 / delta=1 a una Server Action. `hidden` son los demás campos del formulario. */
-export function Stepper({ action, hidden, value, label, max }: {
-  action: (fd: FormData) => Promise<void>;
-  hidden: Record<string, string>;
-  value: number;
-  label: string;
-  max?: number;
-}) {
-  const btn = "w-9 h-9 sm:w-7 sm:h-7 text-lg sm:text-base flex items-center justify-center text-slate-700 hover:bg-slate-100 disabled:text-slate-300 disabled:hover:bg-transparent";
-  return (
-    <form action={action} className="inline-flex items-center rounded-md border border-slate-300 bg-white">
-      {Object.entries(hidden).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
-      <button name="delta" value="-1" disabled={value <= 0} className={`${btn} rounded-l-md`} aria-label={`Quitar una (${label})`}>−</button>
-      <span className="min-w-8 sm:min-w-7 px-1 text-center text-sm font-semibold tabular-nums">{value}</span>
-      <button name="delta" value="1" disabled={max !== undefined && value >= max} className={`${btn} rounded-r-md`} aria-label={`Sumar una (${label})`}>+</button>
-    </form>
-  );
 }
 
 /** Resumen de copias: tienes · en decks · en la pila · faltan. */

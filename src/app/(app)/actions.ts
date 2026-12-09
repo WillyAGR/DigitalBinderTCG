@@ -7,6 +7,8 @@ import { hit } from "@/lib/rate-limit";
 import { ensureCard, ownedCounts, refreshPrices, savePricesFromSearch } from "@/lib/binder";
 import { searchCatalog, LANGUAGES, type CatalogCard, type Language, type SearchPage } from "@/lib/card-lookup";
 import { TAG_COLOR_NAMES, type TagColor } from "@/lib/tags";
+import { isColorMode, isTheme } from "@/lib/themes";
+import { MAX_IMPORT_LINES, parseDeckList, resolveDeckList } from "@/lib/deck-import";
 import { Prisma } from "@/generated/prisma/client";
 
 // Todas las acciones vuelven a comprobar la sesión y solo tocan filas del usuario que las pide.
@@ -385,7 +387,7 @@ export async function changePasswordAction(_prev: FormState, fd: FormData): Prom
   const current = String(fd.get("current") ?? "").slice(0, 200);
   const next = String(fd.get("password") ?? "");
   const confirm = String(fd.get("confirm") ?? "");
-  if (!hit(`password:${user.id}`, 5, 15 * 60 * 1000)) return { error: "Demasiados intentos. Espera 15 minutos." };
+  if (!(await hit(`password:${user.id}`, 5, 15 * 60 * 1000))) return { error: "Demasiados intentos. Espera 15 minutos." };
 
   const row = await prisma.user.findUniqueOrThrow({ where: { id: user.id }, select: { passwordHash: true } });
   if (!(await verifyPassword(row.passwordHash, current))) return { error: "La contraseña actual no es correcta." };
@@ -398,4 +400,121 @@ export async function changePasswordAction(_prev: FormState, fd: FormData): Prom
   await prisma.session.deleteMany({ where: { userId: user.id } });
   await createSession(user.id);
   return { ok: "Listo: contraseña cambiada. Las demás sesiones se cerraron." };
+}
+
+/** Guarda el modo claro / oscuro / automático del usuario. */
+export async function setColorModeAction(fd: FormData) {
+  const user = await requireUserAction();
+  const colorMode = fd.get("colorMode");
+  if (!isColorMode(colorMode)) return;
+  await prisma.user.update({ where: { id: user.id }, data: { colorMode } });
+  refresh();
+}
+
+/** Guarda el tema de color del usuario (se ve en todas sus pantallas y dispositivos). */
+export async function setThemeAction(fd: FormData) {
+  const user = await requireUserAction();
+  const theme = fd.get("theme");
+  if (!isTheme(theme)) return;
+  await prisma.user.update({ where: { id: user.id }, data: { theme } });
+  refresh();
+}
+
+// ---------- Importar una lista (formato de Pokémon TCG Live) ----------
+
+export type ImportRow = {
+  line: number; raw: string; qty: number; note?: string;
+  card: { language: Language; externalId: string; name: string; setName: string; number: string; thumbUrl: string | null } | null;
+};
+export type ImportPreview = { text?: string; language?: Language; rows?: ImportRow[]; errors?: { line: number; raw: string; reason: string }[]; error?: string };
+
+/** Paso 1: lee la lista y busca cada carta en el catálogo, sin guardar nada. */
+export async function previewImportAction(_prev: ImportPreview, fd: FormData): Promise<ImportPreview> {
+  const user = await requireUserAction();
+  // Cada revisión hace muchas consultas al catálogo: máximo 30 cada 10 minutos por usuario.
+  if (!(await hit(`import:${user.id}`, 30, 10 * 60 * 1000))) return { error: "Revisaste muchas listas seguidas. Espera unos minutos." };
+  // El navegador manda los saltos de línea como \r\n: se dejan en \n, igual que en la pantalla, para poder compararlos.
+  const text = String(fd.get("text") ?? "").replace(/\r\n?/g, "\n").slice(0, 10_000);
+  const language = languageOf(fd.get("language"));
+  if (!language) return { text, error: "Elige el idioma de las cartas." };
+  const { lines, errors } = parseDeckList(text);
+  if (lines.length === 0) return { text, language, errors, error: "No encontré ninguna carta en la lista." };
+  if (lines.length > MAX_IMPORT_LINES) return { text, language, error: `La lista tiene ${lines.length} líneas: el máximo es ${MAX_IMPORT_LINES}.` };
+  const resolved = await resolveDeckList(language, lines);
+  await savePricesFromSearch(resolved.flatMap((r) => (r.card ? [r.card] : []))).catch(() => {});
+  const rows: ImportRow[] = resolved.map((r) => ({
+    line: r.line, raw: r.raw, qty: r.qty, note: r.note,
+    card: r.card && { language: r.card.language, externalId: r.card.externalId, name: r.card.name, setName: r.card.setName, number: r.card.number, thumbUrl: r.card.thumbUrl },
+  }));
+  return { text, language, rows, errors };
+}
+
+/**
+ * Paso 2: guarda las cartas revisadas. Destino: tu colección, un deck nuevo o uno que ya tienes (en los decks,
+ * opcionalmente también suma las copias a la colección). Las cartas se vuelven a pedir al catálogo (no se confía en el navegador).
+ */
+export async function importCardsAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUserAction();
+  const dest = str(fd, "dest", 20);
+  const alsoCollection = fd.get("alsoCollection") === "1";
+
+  // Cartas: "IDIOMA|id|cantidad", una por campo; la misma carta repetida se suma.
+  const wanted = new Map<string, { language: Language; externalId: string; qty: number }>();
+  for (const v of fd.getAll("item").slice(0, MAX_IMPORT_LINES)) {
+    const [l, externalId, q] = String(v).split("|");
+    const language = languageOf(l);
+    const qty = Number(q);
+    if (!language || !externalId || externalId.length > 60 || !Number.isInteger(qty) || qty < 1 || qty > 60) continue;
+    const key = `${language}|${externalId}`;
+    const prev = wanted.get(key);
+    wanted.set(key, { language, externalId, qty: Math.min((prev?.qty ?? 0) + qty, 60) });
+  }
+  if (wanted.size === 0) return { error: "No hay cartas para importar." };
+
+  let deck: { id: string; name: string } | null = null;
+  if (dest === "deck") {
+    deck = await prisma.deck.findFirst({ where: { id: str(fd, "deckId", 40), userId: user.id }, select: { id: true, name: true } });
+    if (!deck) return { error: "Elige un deck." };
+  } else if (dest === "nuevo") {
+    if (!str(fd, "deckName", 80)) return { error: "Ponle nombre al deck nuevo." };
+  } else if (dest !== "coleccion") {
+    return { error: "Elige a dónde importar." };
+  }
+
+  // Guardar las cartas en la tabla Card (de a 6 en paralelo).
+  const items = [...wanted.values()];
+  const ids: ({ id: string; qty: number } | null)[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    while (next < items.length) {
+      const i = next++;
+      const card = await ensureCard(items[i].language, items[i].externalId).catch(() => null);
+      ids[i] = card && { id: card.id, qty: items[i].qty };
+    }
+  }));
+  const cards = ids.filter((c): c is { id: string; qty: number } => c !== null);
+  const failed = items.length - cards.length;
+  if (cards.length === 0) return { error: "El catálogo no respondió. Intenta de nuevo." };
+
+  if (dest === "nuevo") deck = await prisma.deck.create({ data: { userId: user.id, name: str(fd, "deckName", 80) }, select: { id: true, name: true } });
+  const toCollection = dest === "coleccion" || alsoCollection;
+  await prisma.$transaction([
+    ...(toCollection ? cards.map((c) => prisma.collectionItem.upsert({
+      where: { userId_cardId: { userId: user.id, cardId: c.id } },
+      create: { userId: user.id, cardId: c.id, quantity: c.qty },
+      update: { quantity: { increment: c.qty } },
+    })) : []),
+    ...(deck ? cards.map((c) => prisma.deckCard.upsert({
+      where: { deckId_cardId: { deckId: deck.id, cardId: c.id } },
+      create: { deckId: deck.id, cardId: c.id, quantity: c.qty },
+      update: { quantity: { increment: c.qty } },
+    })) : []),
+  ]);
+  refresh();
+
+  const copies = cards.reduce((s, c) => s + c.qty, 0);
+  const warn = failed ? ` ${failed} no se pudieron traer del catálogo: vuelve a importarlas.` : "";
+  if (deck && !failed) redirect(`/decks/${deck.id}`);
+  const where = deck ? `al deck “${deck.name}”${toCollection ? " y a tu colección" : ""}` : "a tu colección";
+  return { ok: `Listo: ${copies} ${copies === 1 ? "copia" : "copias"} de ${cards.length} ${cards.length === 1 ? "carta" : "cartas"} ${where}.${warn}` };
 }

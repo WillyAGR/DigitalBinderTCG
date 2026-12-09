@@ -3,6 +3,9 @@ import Form from "next/form";
 import AppNav from "@/components/AppNav";
 import Logo from "@/components/Logo";
 import { requireUser } from "@/lib/auth";
+import { ColorModeToggle } from "@/components/ColorMode";
+import { colorModeOf } from "@/lib/themes";
+import { setColorModeAction } from "./actions";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
@@ -18,12 +21,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <Form action="/coleccion" className="order-last sm:order-none basis-full sm:basis-auto flex-1 flex min-w-0">
               <label htmlFor="buscar" className="sr-only">Buscar en mi colección</label>
               <input id="buscar" name="q" type="search" placeholder="Busca en tu colección, p. ej. Charizard"
-                className="flex-1 min-w-0 rounded-l-md bg-white text-slate-900 placeholder:text-slate-400 px-4 py-2 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-gold" />
-              <button className="rounded-r-md bg-brand hover:bg-brand-dark px-4 text-sm font-semibold">Buscar</button>
+                className="flex-1 min-w-0 rounded-l-lg bg-surface text-slate-900 placeholder:text-slate-400 px-4 py-2 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-gold" />
+              <button className="rounded-r-lg bg-brand text-on-brand hover:bg-brand-dark px-4 text-sm font-semibold transition active:scale-[.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold">Buscar</button>
             </Form>
-            <Link href="/cuenta" className="ml-auto sm:ml-0 shrink-0 text-sm text-violet-100 hover:text-white">
-              <span className="hidden md:inline">Hola, </span>{user.name.split(" ")[0]}
-            </Link>
+            <div className="ml-auto sm:ml-0 flex items-center gap-1 shrink-0">
+              <ColorModeToggle current={colorModeOf(user.colorMode)} action={setColorModeAction} />
+              <Link href="/cuenta" className="shrink-0 text-sm text-white/80 hover:text-white">
+                <span className="hidden md:inline">Hola, </span>{user.name.split(" ")[0]}
+              </Link>
+            </div>
           </div>
         </div>
         <AppNav />

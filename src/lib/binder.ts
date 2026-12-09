@@ -74,7 +74,11 @@ export async function savePricesFromSearch(cards: CatalogCard[]) {
   await Promise.all(cards.map((c) =>
     prisma.card.updateMany({
       where: { language: c.language, externalId: c.externalId },
-      data: { priceUsd: c.price.usd, priceVariant: c.price.variant, priceEur: c.price.eur, priceUpdatedAt: now },
+      data: {
+        priceUsd: c.price.usd, priceVariant: c.price.variant, priceEur: c.price.eur, priceUpdatedAt: now,
+        // Las cartas en español guardadas sin arte lo reciben aquí cuando el catálogo ya tiene uno (p. ej. el de la versión en inglés).
+        ...(c.imageUrl && { imageUrl: c.imageUrl, thumbUrl: c.thumbUrl }),
+      },
     }),
   ));
 }

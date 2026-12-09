@@ -1,7 +1,7 @@
 "use client";
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { addFromCatalogAction, searchCatalogAction, type AddState, type SearchResult, type SearchState } from "../actions";
-import { CardArt, KindBadge, inputCls, labelCls } from "@/components/ui";
+import { CardArt, KindBadge, Segmented, Spinner, btnPrimary, btnSecondary, inputCls, labelCls } from "@/components/ui";
 import { eur, usd, variantLabel } from "@/lib/format";
 
 const priceOf = (c: SearchResult) => (c.price.usd != null ? usd(c.price.usd) : c.price.eur != null ? eur(c.price.eur) : null);
@@ -9,13 +9,25 @@ const priceOf = (c: SearchResult) => (c.price.usd != null ? usd(c.price.usd) : c
 type Option = { id: string; name: string };
 
 const HINTS = {
-  ES: 'En español: "charizard ex", "poción", "pikachu 57" o el código de TCGdex "sv03-125"',
-  EN: 'En inglés: "charizard ex", "potion", "pikachu 57" o el código de TCGdex "sv03-125"',
+  ES: 'Cartas en español: "charizard ex", "pocion", "pikachu 57" o el código "sv03-125". Las tildes no importan, y si escribes el nombre en inglés también la encuentra.',
+  EN: 'Cartas en inglés: "charizard ex", "potion", "pikachu 57" o el código "sv03-125". Si escribes el nombre en español también la encuentra.',
 } as const;
 
 export default function AddCards({ decks, lists }: { decks: Option[]; lists: Option[] }) {
   const [search, searchAction, searching] = useActionState<SearchState, FormData>(searchCatalogAction, {});
   const [language, setLanguage] = useState<"ES" | "EN">("ES");
+  // Controlado: React vacía los formularios al terminar una acción, y el texto buscado tiene que quedarse.
+  const [query, setQuery] = useState("");
+  const formRef = useRef<HTMLFormElement>(null);
+
+  // Cambiar de idioma con algo escrito vuelve a buscar, para que los resultados siempre sean del idioma marcado.
+  const changeLanguage = (l: "ES" | "EN") => {
+    setLanguage(l);
+    if (query.trim().length >= 2 && !searching) {
+      // Después de que el radio cambie, para que el formulario mande el idioma nuevo.
+      requestAnimationFrame(() => formRef.current?.requestSubmit());
+    }
+  };
   // La carta abierta pertenece a una búsqueda: con una búsqueda nueva se cierra sola (con "Cargar más" se queda).
   const searchKey = `${search.language}:${search.query}`;
   const [picked, setPicked] = useState<{ key: string; card: SearchResult } | null>(null);
@@ -25,19 +37,18 @@ export default function AddCards({ decks, lists }: { decks: Option[]; lists: Opt
 
   return (
     <div className="flex flex-col gap-6">
-      <form action={searchAction} className="flex flex-col gap-2">
+      <form ref={formRef} action={searchAction} className="flex flex-col gap-2">
         <div className="flex flex-wrap gap-2">
-          <div className="flex rounded-md border border-slate-300 overflow-hidden text-sm" role="radiogroup" aria-label="Idioma de la carta">
-            {(["ES", "EN"] as const).map((l) => (
-              <label key={l} className={`px-3 py-2 cursor-pointer ${language === l ? "bg-ink text-white font-semibold" : "bg-white hover:bg-slate-50"}`}>
-                <input type="radio" name="language" value={l} checked={language === l} onChange={() => setLanguage(l)} className="sr-only" />
-                {l === "ES" ? "Español" : "Inglés"}
-              </label>
-            ))}
-          </div>
-          <input name="q" required minLength={2} defaultValue={search.query} placeholder="Buscar carta…" className={`${inputCls} flex-1 min-w-56`} autoFocus />
-          <button disabled={searching} className="rounded-md bg-brand text-white font-semibold px-5 text-sm hover:bg-brand-dark disabled:opacity-50">
-            {searching ? "Buscando…" : "Buscar"}
+          <Segmented
+            name="language" label="Idioma de la carta" value={language} onChange={changeLanguage}
+            options={[["ES", "Español"], ["EN", "Inglés"]]}
+          />
+          <input
+            name="q" type="search" required minLength={2} value={query} onChange={(e) => setQuery(e.target.value)}
+            placeholder="Buscar carta…" className={`${inputCls} flex-1 min-w-56`} autoFocus enterKeyHint="search"
+          />
+          <button disabled={searching} className={btnPrimary}>
+            {searching && <Spinner />}{searching ? "Buscando…" : "Buscar"}
           </button>
         </div>
         <p className="text-xs text-slate-500">{HINTS[language]}</p>
@@ -47,7 +58,9 @@ export default function AddCards({ decks, lists }: { decks: Option[]; lists: Opt
       {search.results?.length === 0 && (
         <p className="text-slate-600 text-sm">
           No se encontró nada con “{search.query}” en {search.language === "ES" ? "español" : "inglés"}.
-          {search.language === "ES" && " Algunas cartas viejas no están en el catálogo en español: prueba en inglés."}
+          {search.language === "ES"
+            ? " Algunas cartas viejas o promocionales no están en el catálogo en español: prueba en inglés."
+            : " Revisa cómo está escrito, o prueba solo con una parte del nombre."}
         </p>
       )}
 
@@ -68,7 +81,7 @@ export default function AddCards({ decks, lists }: { decks: Option[]; lists: Opt
               key={`${c.language}-${c.externalId}`}
               type="button"
               onClick={() => { setPicked({ key: searchKey, card: c }); window.scrollTo({ top: 0, behavior: "smooth" }); }}
-              className={`text-left rounded-lg border-2 bg-white p-2 transition hover:border-brand ${selected?.externalId === c.externalId ? "border-brand" : "border-slate-200"}`}
+              className={`text-left rounded-xl border-2 bg-surface p-2 transition hover:border-brand hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${selected?.externalId === c.externalId ? "border-brand" : "border-slate-200"}`}
             >
               <CardArt src={c.thumbUrl} alt={c.name} />
               <p className="mt-2 text-sm font-semibold truncate">{c.name}</p>
@@ -86,8 +99,8 @@ export default function AddCards({ decks, lists }: { decks: Option[]; lists: Opt
       {total > shown && (
         <form action={searchAction} className="flex justify-center">
           <input type="hidden" name="more" value="1" />
-          <button disabled={searching} className="rounded-md border border-slate-300 bg-white px-6 py-2 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50">
-            {searching ? "Cargando…" : `Cargar más (${total - shown} más)`}
+          <button disabled={searching} className={`${btnSecondary} px-6`}>
+            {searching && <Spinner />}{searching ? "Cargando…" : `Cargar más (${total - shown} más)`}
           </button>
         </form>
       )}
@@ -100,7 +113,7 @@ function AddPanel({ card, decks, lists, onClose }: { card: SearchResult; decks: 
   const [deckId, setDeckId] = useState("");
 
   return (
-    <div className="rounded-lg border-2 border-brand/60 bg-white p-4 flex flex-col sm:flex-row gap-5">
+    <div className="rounded-lg border-2 border-brand/60 bg-surface p-4 flex flex-col sm:flex-row gap-5">
       <div className="w-48 self-center sm:self-start shrink-0"><CardArt src={card.imageUrl} alt={card.name} /></div>
       <form action={action} className="flex-1 flex flex-col gap-4">
         <input type="hidden" name="language" value={card.language} />
@@ -123,7 +136,7 @@ function AddPanel({ card, decks, lists, onClose }: { card: SearchResult; decks: 
             </p>
             {card.owned > 0 && <p className="mt-1 text-sm text-emerald-700">Ya tienes {card.owned}.</p>}
           </div>
-          <button type="button" onClick={onClose} className="self-start text-slate-400 hover:text-slate-900" aria-label="Cerrar">✕</button>
+          <button type="button" onClick={onClose} className="self-start -mt-1 -mr-1 size-9 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition" aria-label="Cerrar">✕</button>
         </div>
 
         <div className="flex flex-wrap gap-4 items-end">
@@ -157,8 +170,8 @@ function AddPanel({ card, decks, lists, onClose }: { card: SearchResult; decks: 
         </p>
 
         <div className="flex flex-wrap items-center gap-4">
-          <button disabled={saving} className="rounded-md bg-brand text-white font-semibold px-5 py-2 hover:bg-brand-dark disabled:opacity-50">
-            {saving ? "Guardando…" : "Guardar"}
+          <button disabled={saving} className={`${btnPrimary} px-6`}>
+            {saving && <Spinner />}{saving ? "Guardando…" : "Guardar"}
           </button>
           {state.ok && <p className="text-sm text-emerald-700">{state.ok}</p>}
           {state.error && <p role="alert" className="text-sm text-rose-700">{state.error}</p>}

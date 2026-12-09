@@ -6,7 +6,8 @@ import { pileOf } from "@/lib/binder";
 import { TAG_COLOR_NAMES, tagClass } from "@/lib/tags";
 import StateForm from "@/components/StateForm";
 import { ago, eur, usd, variantLabel } from "@/lib/format";
-import { CardArt, KindBadge, LangBadge, PileLine, Stepper, inputCls, labelCls } from "@/components/ui";
+import { CardArt, KindBadge, LangBadge, PileLine, inputCls, labelCls } from "@/components/ui";
+import { ConfirmButton, Stepper } from "@/components/FormButtons";
 import {
   addCardToDeckAction, addCardToListAction, adjustDeckCardAction, createTagAction,
   removeFromCollectionAction, setOwnedAction, toggleTagAction,
@@ -34,7 +35,7 @@ export default async function CardPage({ params }: { params: Promise<{ id: strin
   const inDecks = deckCards.reduce((s, d) => s + d.quantity, 0);
   const pile = pileOf(owned, inDecks);
   const tagged = new Set(item?.tags.map((t) => t.tagId));
-  const box = "rounded-lg border border-slate-200 bg-white p-5";
+  const box = "rounded-lg border border-slate-200 bg-surface p-5";
 
   return (
     <>
@@ -83,7 +84,7 @@ export default async function CardPage({ params }: { params: Promise<{ id: strin
                     <form key={t.id} action={toggleTagAction}>
                       <input type="hidden" name="cardId" value={card.id} />
                       <input type="hidden" name="tagId" value={t.id} />
-                      <button aria-pressed={on} className={`rounded-full border px-3 py-1 text-sm ${on ? `${tagClass(t.color)} font-semibold` : "border-dashed border-slate-300 text-slate-500 hover:border-slate-500"}`}>
+                      <button aria-pressed={on} className={`rounded-full border px-3 py-1.5 sm:py-1 text-sm transition active:scale-95 ${on ? `${tagClass(t.color)} font-semibold` : "border-dashed border-slate-300 text-slate-500 hover:border-slate-500"}`}>
                         {on ? "✓ " : "+ "}{t.name}
                       </button>
                     </form>
@@ -112,14 +113,14 @@ export default async function CardPage({ params }: { params: Promise<{ id: strin
               <ul className="flex flex-col gap-2 mb-4">
                 {deckCards.map((d) => (
                   <li key={d.deck.id} className="flex items-center justify-between gap-3 text-sm">
-                    <Link href={`/decks/${d.deck.id}`} className="text-brand hover:underline truncate">{d.deck.name}</Link>
+                    <Link href={`/decks/${d.deck.id}`} className="text-brand-ink hover:underline truncate">{d.deck.name}</Link>
                     <Stepper action={adjustDeckCardAction} hidden={{ deckId: d.deck.id, cardId: card.id }} value={d.quantity} label={d.deck.name} max={60} />
                   </li>
                 ))}
               </ul>
             )}
             {decks.length === 0 ? (
-              <p className="text-sm text-slate-500"><Link href="/decks" className="text-brand hover:underline">Crea un deck</Link> para poder meterle cartas.</p>
+              <p className="text-sm text-slate-500"><Link href="/decks" className="text-brand-ink hover:underline">Crea un deck</Link> para poder meterle cartas.</p>
             ) : (
               <StateForm action={addCardToDeckAction} submit="Agregar al deck" className="flex flex-wrap items-end gap-3">
                 <input type="hidden" name="cardId" value={card.id} />
@@ -147,7 +148,7 @@ export default async function CardPage({ params }: { params: Promise<{ id: strin
               </ul>
             )}
             {lists.length === 0 ? (
-              <p className="text-sm text-slate-500"><Link href="/listas" className="text-brand hover:underline">Crea una lista</Link> para poder agregarle cartas.</p>
+              <p className="text-sm text-slate-500"><Link href="/listas" className="text-brand-ink hover:underline">Crea una lista</Link> para poder agregarle cartas.</p>
             ) : (
               <StateForm action={addCardToListAction} submit="Agregar a la lista" className="flex flex-wrap items-end gap-3">
                 <input type="hidden" name="cardId" value={card.id} />
@@ -162,7 +163,7 @@ export default async function CardPage({ params }: { params: Promise<{ id: strin
           {item && (
             <form action={removeFromCollectionAction}>
               <input type="hidden" name="cardId" value={card.id} />
-              <button className="text-sm text-rose-700 hover:underline">Quitar de mi colección (y sus tags y notas)</button>
+              <ConfirmButton confirm="¿Quitar esta carta de tu colección? Se borran también sus tags y notas.">Quitar de mi colección</ConfirmButton>
             </form>
           )}
         </div>

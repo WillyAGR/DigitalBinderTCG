@@ -6,7 +6,8 @@ import { TYPE_FILTERS, kindsForFilter } from "@/lib/card-kinds";
 import { adjustOwnedAction, refreshPricesAction } from "../actions";
 import StateForm from "@/components/StateForm";
 import { priceText, sumUsd, usd } from "@/lib/format";
-import { CardArt, KindBadge, LangBadge, PileLine, Stepper, TagChip } from "@/components/ui";
+import { CardArt, KindBadge, LangBadge, PileLine, TagChip, btnPrimary, btnSecondary } from "@/components/ui";
+import { Stepper } from "@/components/FormButtons";
 import { tagClass } from "@/lib/tags";
 
 export const metadata = { title: "Mi colección" };
@@ -112,7 +113,7 @@ export default async function CollectionPage({ searchParams }: { searchParams: P
   const filtered = rows.length !== owned.length || p.estado ? sumUsd(rows.map((r) => ({ qty: p.estado === "faltan" ? r.missing : r.owned, priceUsd: r.card.priceUsd }))) : null;
   const activeTag = tags.find((t) => t.id === p.tag);
   const chip = (on: boolean) =>
-    `rounded-full border px-3 py-1 text-sm whitespace-nowrap ${on ? "bg-ink text-white border-ink" : "bg-white border-slate-300 text-slate-700 hover:border-slate-500"}`;
+    `rounded-full border px-3 py-1 text-sm whitespace-nowrap ${on ? "bg-ink text-white border-ink" : "bg-surface border-slate-300 text-slate-700 hover:border-slate-500"}`;
 
   const filters = (
     <form action="/coleccion" className="grid grid-cols-2 sm:flex sm:flex-wrap items-end gap-3 text-sm">
@@ -122,8 +123,8 @@ export default async function CollectionPage({ searchParams }: { searchParams: P
       <Select name="idioma" label="Idioma" value={p.idioma} options={[{ value: "", label: "Todos" }, { value: "ES", label: "Español" }, { value: "EN", label: "Inglés" }]} />
       <Select name="tag" label="Tag" value={p.tag} options={[{ value: "", label: "Cualquiera" }, ...tags.map((t) => ({ value: t.id, label: t.name }))]} />
       <Select name="orden" label="Ordenar por" value={p.orden} options={ORDENES} />
-      <button className="rounded-md bg-ink text-white sm:bg-white sm:text-slate-900 border border-slate-300 px-3 py-2 font-semibold sm:hover:bg-slate-50">Aplicar</button>
-      {(p.q || p.tipo || p.tag || p.estado || p.idioma) && <Link href="/coleccion" className="py-2 text-center text-brand hover:underline">Quitar filtros</Link>}
+      <button className={btnPrimary}>Aplicar</button>
+      {(p.q || p.tipo || p.tag || p.estado || p.idioma) && <Link href="/coleccion" className="py-2 text-center text-brand-ink hover:underline">Quitar filtros</Link>}
     </form>
   );
 
@@ -137,10 +138,13 @@ export default async function CollectionPage({ searchParams }: { searchParams: P
             {totals.missing > 0 && <> · <Link href={href({ ...p, estado: "faltan" })} className="text-rose-700 hover:underline">te faltan {totals.missing} para tus decks</Link></>}
           </p>
         </div>
-        <Link href="/agregar" className="rounded-md bg-brand text-white text-sm font-semibold px-4 py-2 hover:bg-brand-dark">+ Agregar cartas</Link>
+        <div className="flex flex-wrap gap-2 ml-auto">
+          <Link href="/importar" className={btnSecondary}>Importar lista</Link>
+          <Link href="/agregar" className={btnPrimary}>+ Agregar cartas</Link>
+        </div>
       </div>
 
-      <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-x-6 gap-y-3 rounded-lg border border-slate-200 bg-white px-4 py-3 mb-5">
+      <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-x-6 gap-y-3 rounded-lg border border-slate-200 bg-surface px-4 py-3 mb-5">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Valor de tu colección</p>
           <p className="text-xl sm:text-2xl font-bold">{usd(value.total)}</p>
@@ -162,7 +166,7 @@ export default async function CollectionPage({ searchParams }: { searchParams: P
           {value.sinPrecio > 0 && ` ${value.sinPrecio} ${value.sinPrecio === 1 ? "copia no tiene" : "copias no tienen"} precio y no ${value.sinPrecio === 1 ? "suma" : "suman"}.`}
         </div>
         <StateForm action={refreshPricesAction} submit="Actualizar precios" pending="Actualizando…" className="col-span-2 sm:col-span-1 flex flex-col items-start gap-1"
-          buttonClass="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50">{null}</StateForm>
+          variant="secondary">{null}</StateForm>
       </div>
 
       {/* Tipo */}
@@ -179,7 +183,7 @@ export default async function CollectionPage({ searchParams }: { searchParams: P
       </div>
 
       {/* Estado, idioma, orden, tag: plegados en el celular, abiertos en pantallas grandes */}
-      <details className="md:hidden mb-5 rounded-lg border border-slate-200 bg-white">
+      <details className="md:hidden mb-5 rounded-lg border border-slate-200 bg-surface">
         <summary className="cursor-pointer px-4 py-3 text-sm font-semibold">
           Filtros y orden{(p.tag || p.estado || p.idioma || p.orden) && <span className="ml-2 rounded-full bg-ink text-white px-2 py-0.5 text-xs">activos</span>}
         </summary>
@@ -191,15 +195,15 @@ export default async function CollectionPage({ searchParams }: { searchParams: P
       )}
 
       {shown.length === 0 ? (
-        <div className="rounded-lg border border-slate-200 bg-white p-10 text-center text-slate-600">
+        <div className="rounded-lg border border-slate-200 bg-surface p-10 text-center text-slate-600">
           {all.length === 0 ? (
-            <>Tu colección está vacía. <Link href="/agregar" className="text-brand hover:underline">Agrega tus primeras cartas</Link>.</>
+            <>Tu colección está vacía. <Link href="/agregar" className="text-brand-ink hover:underline">Agrega tus primeras cartas</Link>.</>
           ) : "No hay cartas que coincidan con los filtros."}
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-4">
           {shown.map((r) => (
-            <article key={r.card.id} className="flex flex-col rounded-lg border border-slate-200 bg-white p-2 hover:shadow-md transition">
+            <article key={r.card.id} className="flex flex-col rounded-lg border border-slate-200 bg-surface p-2 hover:shadow-md transition">
               <Link href={`/carta/${r.card.id}`} className="block">
                 <CardArt src={r.card.thumbUrl ?? r.card.imageUrl} alt={r.card.name} className={r.owned === 0 ? "opacity-50 grayscale" : ""} />
                 <h2 className="mt-2 text-sm font-semibold leading-snug line-clamp-2">{r.card.name}</h2>
@@ -225,9 +229,9 @@ export default async function CollectionPage({ searchParams }: { searchParams: P
 
       {totalPages > 1 && (
         <nav aria-label="Páginas" className="flex items-center justify-center gap-4 mt-8 text-sm">
-          {current > 1 ? <Link href={href(p, current - 1)} className="text-brand hover:underline">‹ Anterior</Link> : <span className="text-slate-300">‹ Anterior</span>}
+          {current > 1 ? <Link href={href(p, current - 1)} className="text-brand-ink hover:underline">‹ Anterior</Link> : <span className="text-slate-300">‹ Anterior</span>}
           <span>Página {current} de {totalPages}</span>
-          {current < totalPages ? <Link href={href(p, current + 1)} className="text-brand hover:underline">Siguiente ›</Link> : <span className="text-slate-300">Siguiente ›</span>}
+          {current < totalPages ? <Link href={href(p, current + 1)} className="text-brand-ink hover:underline">Siguiente ›</Link> : <span className="text-slate-300">Siguiente ›</span>}
         </nav>
       )}
     </>
@@ -238,7 +242,7 @@ function Select({ name, label, value, options }: { name: string; label: string; 
   return (
     <label className="flex flex-col gap-1 text-xs font-semibold text-slate-500">
       {label}
-      <select name={name} defaultValue={value} className="w-full sm:w-auto rounded-md border border-slate-300 bg-white px-2 py-2 text-base sm:text-sm font-normal text-slate-900">
+      <select name={name} defaultValue={value} className="w-full sm:w-auto rounded-md border border-slate-300 bg-surface px-2 py-2 text-base sm:text-sm font-normal text-slate-900">
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
     </label>

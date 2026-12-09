@@ -13,13 +13,13 @@ const LINKS = [
 export default function AppNav() {
   const path = usePathname();
   return (
-    <nav className="bg-white border-b border-slate-200">
+    <nav className="bg-surface border-b border-slate-200">
       <div className="max-w-7xl mx-auto flex gap-6 px-4 text-sm font-semibold text-slate-600 overflow-x-auto">
         {LINKS.map(([label, href]) => {
           const on = path === href || path.startsWith(`${href}/`) || (href === "/coleccion" && path.startsWith("/carta/"));
           return (
             <Link key={href} href={href} aria-current={on ? "page" : undefined}
-              className={`py-3 border-b-2 whitespace-nowrap ${on ? "border-brand text-slate-950" : "border-transparent hover:border-violet-300 hover:text-slate-950"}`}>
+              className={`py-3 border-b-2 whitespace-nowrap ${on ? "border-brand text-slate-950" : "border-transparent hover:border-brand/40 hover:text-slate-950"}`}>
               {label}
             </Link>
           );

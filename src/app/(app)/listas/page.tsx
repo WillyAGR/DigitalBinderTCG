@@ -27,15 +27,15 @@ export default async function ListsPage() {
       </StateForm>
 
       {lists.length === 0 ? (
-        <div className="rounded-lg border border-slate-200 bg-white p-10 text-center text-slate-600">Todavía no tienes listas.</div>
+        <div className="rounded-lg border border-slate-200 bg-surface p-10 text-center text-slate-600">Todavía no tienes listas.</div>
       ) : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {lists.map((l) => (
-            <Link key={l.id} href={`/listas/${l.id}`} className="rounded-lg border border-slate-200 bg-white p-4 hover:shadow-md hover:border-violet-300 transition">
+            <Link key={l.id} href={`/listas/${l.id}`} className="rounded-lg border border-slate-200 bg-surface p-4 hover:shadow-md hover:border-brand/40 transition">
               <div className="flex -space-x-6 mb-3 h-20">
                 {l.items.slice(0, 4).map((it, i) => (
                   // eslint-disable-next-line @next/next/no-img-element -- arte de catálogos externos
-                  <img key={i} src={it.card.thumbUrl ?? ""} alt="" className="h-20 aspect-[733/1024] rounded border-2 border-white shadow bg-slate-200 object-cover" />
+                  <img key={i} src={it.card.thumbUrl ?? ""} alt="" className="h-20 aspect-[733/1024] rounded border-2 border-surface shadow bg-slate-200 object-cover" />
                 ))}
               </div>
               <h2 className="font-semibold truncate">{l.name}</h2>

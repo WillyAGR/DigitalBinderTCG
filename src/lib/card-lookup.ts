@@ -152,10 +152,49 @@ function fromDex(language: Language, c: DexCard): CatalogCard {
   };
 }
 
+/**
+ * Índice de todas las cartas de un idioma (id, número, nombre, imagen): ~2 MB, se baja una vez y se guarda 12 horas.
+ * Sirve para buscar por nombre sin importar tildes, mayúsculas ni guiones (el filtro de TCGdex exige la tilde exacta:
+ * "pocion" no encuentra nada y "poción" sí), y para tomar el arte en inglés de las cartas que en español no traen imagen.
+ */
+type DexIndex = { at: number; cards: (DexBrief & { key: string })[]; byId: Map<string, DexBrief> };
+const INDEX_TTL = 12 * 60 * 60 * 1000;
+const indexes = new Map<Language, { at: number; promise: Promise<DexIndex> }>();
+
+/** Para comparar nombres: sin tildes, en minúsculas y con cualquier signo convertido en espacio ("Mega-Charizard" → "mega charizard"). */
+export const searchKey = (s: string) => norm(s).replace(/[^a-z0-9]+/g, " ").trim();
+
+function getIndex(language: Language): Promise<DexIndex> {
+  const cached = indexes.get(language);
+  if (cached && Date.now() - cached.at < INDEX_TTL) return cached.promise;
+  const promise = (getJson(`${tcgdex(language)}/cards`) as Promise<DexBrief[] | null>).then((list) => {
+    if (!list?.length) throw new Error("El catálogo devolvió el índice vacío");
+    return {
+      at: Date.now(),
+      cards: list.map((c) => ({ ...c, key: ` ${searchKey(c.name)} ` })),
+      byId: new Map(list.map((c) => [c.id, c])),
+    };
+  });
+  indexes.set(language, { at: Date.now(), promise });
+  promise.catch(() => indexes.delete(language)); // si falla, el próximo intento lo vuelve a pedir
+  return promise;
+}
+
+/** Arte en inglés de la misma carta (mismo id), para las cartas en español que no traen imagen. */
+async function englishImage(id: string): Promise<string | undefined> {
+  try {
+    return (await getIndex("EN")).byId.get(id)?.image;
+  } catch {
+    return undefined;
+  }
+}
+
 async function getCard(language: Language, id: string): Promise<CatalogCard | null> {
   if (!/^[a-z0-9.-]+-[a-z0-9]+$/i.test(id)) return null;
   const card = (await getJson(`${tcgdex(language)}/cards/${encodeURIComponent(id)}`)) as DexCard | null;
-  return card && !(card.image ?? "").includes("/tcgp/") ? fromDex(language, card) : null;
+  if (!card || (card.image ?? "").includes("/tcgp/")) return null;
+  if (!card.image && language === "ES") card.image = await englishImage(card.id);
+  return fromDex(language, card);
 }
 
 /**
@@ -169,7 +208,32 @@ function setIdCandidates(set: string): string[] {
   return [...new Set(out)];
 }
 
-/** "sv03-125" (o "sv3-125") → esa carta; "pikachu 57" → nombre + número; "charizard ex", "poción" → por nombre. */
+/**
+ * Las cartas cuyo nombre contiene todas las palabras buscadas (sin importar tildes ni orden).
+ * Si en ese idioma no hay ninguna, se busca el nombre en el otro idioma y se devuelven las mismas cartas (mismo id)
+ * en el idioma pedido: así "potion" en español encuentra "Poción", y "poción" en inglés encuentra "Potion".
+ */
+async function matchByName(language: Language, name: string): Promise<DexBrief[]> {
+  const words = searchKey(name).split(" ").filter(Boolean);
+  // Palabras de 1–2 letras ("ex", "v", "gx") tienen que ser palabra completa; las demás pueden ser parte de una ("chariz").
+  const tests = words.map((w) => (w.length <= 2 ? ` ${w} ` : w));
+  const matches = (idx: DexIndex) => idx.cards.filter((c) => tests.every((t) => c.key.includes(t)));
+  try {
+    const index = await getIndex(language);
+    const found = matches(index);
+    if (found.length > 0) return found;
+    const other = await getIndex(language === "ES" ? "EN" : "ES").catch(() => null);
+    if (!other) return [];
+    return matches(other).flatMap((c) => index.byId.get(c.id) ?? []);
+  } catch (e) {
+    // Sin índice, se usa el filtro de TCGdex (pide la tilde exacta, pero algo encuentra).
+    console.error("Índice del catálogo:", e);
+    const url = `${tcgdex(language)}/cards?${new URLSearchParams({ name, "pagination:itemsPerPage": "5000" })}`;
+    return ((await getJson(url)) as DexBrief[] | null) ?? [];
+  }
+}
+
+/** "sv03-125" (o "sv3-125") → esa carta; "pikachu 57" → nombre + número; "charizard ex", "pocion" → por nombre. */
 async function searchDex(language: Language, input: string, page: number): Promise<SearchPage> {
   const text = input.trim().toLowerCase();
 
@@ -189,16 +253,18 @@ async function searchDex(language: Language, input: string, page: number): Promi
   let number: string | undefined;
   if (words.length > 1 && /^[a-z]{0,3}\d+[a-z]?$/.test(words.at(-1)!)) number = words.pop();
   const name = words.join(" ");
-  if (name.length < 2) return { cards: [], total: 0 };
+  if (searchKey(name).length < 2) return { cards: [], total: 0 };
 
-  // TCGdex devuelve todas las coincidencias en una sola respuesta corta (id, nombre, imagen): se ordenan y se pagina aquí.
-  const url = `${tcgdex(language)}/cards?${new URLSearchParams({ name, "pagination:itemsPerPage": "5000" })}`;
-  const [list, { order, pocket }] = await Promise.all([getJson(url) as Promise<DexBrief[] | null>, getSetInfo(language)]);
+  // Se ordenan y se paginan aquí: primero los nombres que empiezan con lo buscado ("charizard" antes que "dark charizard"),
+  // y dentro de eso del set más nuevo al más viejo.
+  const [list, { order, pocket }] = await Promise.all([matchByName(language, name), getSetInfo(language)]);
   const sameNumber = (localId: string) =>
     !number || localId.toLowerCase() === number || (/^\d+$/.test(number) && Number(localId) === Number(number));
-  const briefs = (list ?? [])
+  const start = ` ${searchKey(name)}`;
+  const tier = (c: DexBrief) => (` ${searchKey(c.name)}`.startsWith(start) ? 0 : 1);
+  const briefs = list
     .filter((c) => !isPocket(c, pocket) && sameNumber(c.localId))
-    .sort((a, b) => (order.get(setIdOf(b.id)) ?? -1) - (order.get(setIdOf(a.id)) ?? -1));
+    .sort((a, b) => tier(a) - tier(b) || (order.get(setIdOf(b.id)) ?? -1) - (order.get(setIdOf(a.id)) ?? -1));
   const slice = briefs.slice((page - 1) * SEARCH_PAGE_SIZE, page * SEARCH_PAGE_SIZE);
 
   // El listado no trae set, rareza, tipo ni precio: se pide el detalle de las de esta página (en paralelo).
@@ -211,6 +277,21 @@ async function searchDex(language: Language, input: string, page: number): Promi
 /** Busca en el catálogo; page empieza en 1 y trae SEARCH_PAGE_SIZE cartas. */
 export const searchCatalog = (language: Language, input: string, page = 1): Promise<SearchPage> =>
   searchDex(language, input, page);
+
+/**
+ * Una carta por set de TCGdex y número impreso ("sv09", "21"). El número puede venir sin los ceros de TCGdex ("021"),
+ * y en los subsets con letras ("TG05", "GG12").
+ */
+export async function findCardByNumber(language: Language, setId: string, number: string): Promise<CatalogCard | null> {
+  const n = number.trim();
+  const m = n.match(/^([a-z]*)(\d+)([a-z]?)$/i);
+  const variants = m ? [n, `${m[1]}${m[2].padStart(3, "0")}${m[3]}`, `${m[1]}${m[2].padStart(2, "0")}${m[3]}`, `${m[1]}${Number(m[2])}${m[3]}`] : [n];
+  for (const v of [...new Set(variants)]) {
+    const card = await getCard(language, `${setId}-${v}`);
+    if (card) return card;
+  }
+  return null;
+}
 
 /** Vuelve a pedir la carta al catálogo: al guardar no se confía en lo que mande el navegador. */
 export const getCatalogCard = (language: Language, externalId: string) => getCard(language, externalId);

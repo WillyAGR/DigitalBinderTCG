@@ -113,7 +113,7 @@ Para agregar a alguien más: el paso 3 con su usuario. Para cambiarle la contras
 
 ## Seguridad
 
-Contraseñas con argon2. En la base solo se guarda el hash del token de sesión, que dura 30 días. Login: máximo 5 intentos por usuario y 20 por IP cada 15 minutos (en Vercel ese contador vive en cada instancia del servidor, así que es un freno, no una garantía: por eso las contraseñas son largas y al azar). Cada acción comprueba la sesión y solo toca filas del usuario.
+Contraseñas con argon2. En la base solo se guarda el hash del token de sesión, que dura 30 días. Login: máximo 5 intentos por usuario y 20 por IP cada 15 minutos; el contador está en la base (tabla `RateLimit`), así que vale para todas las instancias de Vercel. Toda consulta pasa por Prisma con parámetros (no hay SQL armado a mano, así que no hay inyección SQL). En producción van encabezados de seguridad (CSP, HSTS, sin iframes): ver `next.config.ts`. Cada acción comprueba la sesión y solo toca filas del usuario.
 
 ## Notas
 
@@ -122,3 +122,7 @@ Contraseñas con argon2. En la base solo se guarda el hash del token de sesión,
 - Los precios de cartas en español son los de la misma carta en TCGplayer y Cardmarket (la impresión en inglés): son una referencia, no el precio local.
 - TCGdex a veces responde "no available server"; la búsqueda reintenta, pero si sigue caído, vuelve a intentar en un rato.
 - Las cartas en inglés guardadas antes con pokemontcg.io se pasan a TCGdex con `npm run cards:en-tcgdex` (ver `scripts/migrate-en-tcgdex.ts`).
+- Búsqueda: se baja una vez el índice completo de TCGdex de cada idioma (~2 MB, guardado 12 horas en memoria) para buscar sin importar tildes y para encontrar una carta aunque escribas su nombre en el otro idioma. Las cartas en español sin imagen usan el arte en inglés.
+- Temas de color: en **Mi cuenta**. Los colores están en `src/app/globals.css` (`[data-theme="…"]`) y repetidos en `src/lib/themes.ts` (para las muestras y la imagen para compartir).
+- Imagen "Ando buscando" de una lista: `/listas/[id]/compartir`. Solo salen las copias que te faltan. Usa la fuente Nunito (licencia OFL), en `assets/fonts`.
+- Importar lista (`/importar`): lee listas exportadas de Pokémon TCG Live ("4 Ultra Ball MEG 131") y las mete a la colección o a un deck. Los códigos de set (MEG, PFL, SVI…) se traducen a TCGdex con `src/lib/set-codes.ts`; cuando salga un set nuevo, corre `npm run sets:codes` para actualizarlo (si no, esas cartas se buscan por nombre y número).

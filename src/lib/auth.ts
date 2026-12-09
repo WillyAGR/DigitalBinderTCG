@@ -9,7 +9,7 @@ import { SESSION_COOKIE } from "@/lib/session-cookie";
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 días
 
-export type CurrentUser = { id: string; name: string; username: string };
+export type CurrentUser = { id: string; name: string; username: string; theme: string; colorMode: string };
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
@@ -54,7 +54,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   if (!token) return null;
   const session = await prisma.session.findUnique({
     where: { id: sha256(token) },
-    select: { expiresAt: true, user: { select: { id: true, name: true, username: true } } },
+    select: { expiresAt: true, user: { select: { id: true, name: true, username: true, theme: true, colorMode: true } } },
   });
   if (!session || session.expiresAt < new Date()) return null;
   return session.user;

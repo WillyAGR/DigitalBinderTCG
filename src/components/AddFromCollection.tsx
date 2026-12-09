@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
-import { CardArt, KindBadge } from "@/components/ui";
+import { CardArt, KindBadge, btnPrimary, btnSecondary, btnSm, inputCls } from "@/components/ui";
+import { SubmitButton } from "@/components/FormButtons";
 
 /**
  * Buscador para meter cartas de tu colección en un deck o una lista. La búsqueda va en la URL (?buscar=…)
@@ -24,14 +25,14 @@ export default async function AddFromCollection({ userId, basePath, query, actio
     : [];
 
   return (
-    <section className="rounded-lg border border-slate-200 bg-white p-4">
+    <section className="rounded-lg border border-slate-200 bg-surface p-4">
       <h2 className="font-semibold mb-2">Agregar cartas de tu colección</h2>
       <form action={basePath} className="flex gap-2 mb-3">
-        <input name="buscar" type="search" defaultValue={query} placeholder="Nombre o set…" className="flex-1 min-w-0 rounded-md border border-slate-300 px-3 py-2 text-base sm:text-sm" />
-        <button className="rounded-md border border-slate-300 bg-white px-3 text-sm font-semibold hover:bg-slate-50">Buscar</button>
+        <input name="buscar" type="search" defaultValue={query} placeholder="Nombre o set…" className={`${inputCls} flex-1 min-w-0 h-9 sm:h-8 py-1`} />
+        <button className={`${btnSecondary} ${btnSm}`}>Buscar</button>
       </form>
       <p className="text-xs text-slate-500 mb-3">
-        ¿No la tienes todavía? Búscala en <Link href="/agregar" className="text-brand hover:underline">Agregar cartas</Link> y mándala aquí con 0 copias.
+        ¿No la tienes todavía? Búscala en <Link href="/agregar" className="text-brand-ink hover:underline">Agregar cartas</Link> y mándala aquí con 0 copias.
       </p>
       {query && results.length === 0 && <p className="text-sm text-slate-500">No hay cartas en tu colección con “{query}”.</p>}
       <ul className="flex flex-col gap-2 max-h-[28rem] overflow-y-auto">
@@ -46,7 +47,7 @@ export default async function AddFromCollection({ userId, basePath, query, actio
             <form action={action}>
               {Object.entries(hidden).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
               <input type="hidden" name="cardId" value={card.id} />
-              <button name="delta" value="1" className="rounded-md bg-brand text-white text-sm sm:text-xs font-semibold px-4 py-2 sm:px-3 sm:py-1.5 hover:bg-brand-dark">+1</button>
+              <SubmitButton name="delta" value="1" className={`${btnPrimary} ${btnSm}`}>+1</SubmitButton>
             </form>
           </li>
         ))}

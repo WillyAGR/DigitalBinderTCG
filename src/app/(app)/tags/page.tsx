@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth";
 import { TAG_COLOR_NAMES, tagClass } from "@/lib/tags";
 import StateForm from "@/components/StateForm";
 import { inputCls } from "@/components/ui";
+import { ConfirmButton } from "@/components/FormButtons";
 import { createTagAction, deleteTagAction, updateTagAction } from "../actions";
 
 export const metadata = { title: "Mis tags" };
@@ -33,22 +34,22 @@ export default async function TagsPage() {
       </StateForm>
 
       {tags.length === 0 ? (
-        <div className="rounded-lg border border-slate-200 bg-white p-10 text-center text-slate-600">Todavía no tienes tags.</div>
+        <div className="rounded-lg border border-slate-200 bg-surface p-10 text-center text-slate-600">Todavía no tienes tags.</div>
       ) : (
-        <ul className="rounded-lg border border-slate-200 bg-white divide-y divide-slate-100">
+        <ul className="rounded-lg border border-slate-200 bg-surface divide-y divide-slate-100">
           {tags.map((t) => (
             <li key={t.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
               <Link href={`/coleccion?tag=${t.id}&estado=`} className={`rounded-full border px-3 py-1 text-sm font-medium ${tagClass(t.color)}`}>{t.name}</Link>
               <span className="text-sm text-slate-500 w-20">{t._count.items} {t._count.items === 1 ? "carta" : "cartas"}</span>
               <StateForm action={updateTagAction} submit="Guardar" className="flex flex-wrap items-center gap-2 flex-1"
-                buttonClass="rounded-md border border-slate-300 bg-white text-sm font-semibold px-3 py-2 hover:bg-slate-50 disabled:opacity-50">
+                variant="secondary">
                 <input type="hidden" name="id" value={t.id} />
                 <input name="name" required maxLength={40} defaultValue={t.name} className={`${inputCls} w-44`} aria-label="Nombre" />
                 <ColorSelect value={t.color} />
               </StateForm>
               <form action={deleteTagAction}>
                 <input type="hidden" name="id" value={t.id} />
-                <button className="text-sm text-rose-700 hover:underline">Borrar</button>
+                <ConfirmButton confirm="¿Borrar este tag? Se quita de todas las cartas que lo tengan.">Borrar</ConfirmButton>
               </form>
             </li>
           ))}

@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { ownedCounts } from "@/lib/binder";
 import StateForm from "@/components/StateForm";
-import { inputCls } from "@/components/ui";
+import { btnSecondary, inputCls } from "@/components/ui";
 import { createDeckAction } from "../actions";
 import { sumUsd, usd } from "@/lib/format";
 
@@ -23,12 +23,15 @@ export default async function DecksPage() {
       <h1 className="text-2xl font-bold mb-1">Mis decks</h1>
       <p className="text-sm text-slate-600 mb-5">Las copias que pones en un deck salen de tu pila. Así sabes cuántas te quedan libres y cuántas te faltan.</p>
 
-      <StateForm action={createDeckAction} submit="Crear deck" pending="Creando…" className="flex flex-wrap gap-3 mb-6">
-        <input name="name" required maxLength={80} placeholder="Nombre del deck, p. ej. Charizard ex" className={`${inputCls} flex-1 min-w-60`} />
-      </StateForm>
+      <div className="flex flex-wrap items-start gap-3 mb-6">
+        <StateForm action={createDeckAction} submit="Crear deck" pending="Creando…" className="flex flex-wrap gap-3 flex-1">
+          <input name="name" required maxLength={80} placeholder="Nombre del deck, p. ej. Charizard ex" className={`${inputCls} flex-1 min-w-60`} />
+        </StateForm>
+        <Link href="/importar" className={btnSecondary}>Importar de TCG Live</Link>
+      </div>
 
       {decks.length === 0 ? (
-        <div className="rounded-lg border border-slate-200 bg-white p-10 text-center text-slate-600">Todavía no tienes decks.</div>
+        <div className="rounded-lg border border-slate-200 bg-surface p-10 text-center text-slate-600">Todavía no tienes decks.</div>
       ) : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {decks.map((d) => {
@@ -38,7 +41,7 @@ export default async function DecksPage() {
             const value = sumUsd(d.cards.map((c) => ({ qty: c.quantity, priceUsd: c.card.priceUsd }))).total;
             const toBuy = sumUsd(d.cards.map((c) => ({ qty: Math.max(c.quantity - (owned.get(c.cardId) ?? 0), 0), priceUsd: c.card.priceUsd }))).total;
             return (
-              <Link key={d.id} href={`/decks/${d.id}`} className="flex gap-4 rounded-lg border border-slate-200 bg-white p-4 hover:shadow-md hover:border-violet-300 transition">
+              <Link key={d.id} href={`/decks/${d.id}`} className="flex gap-4 rounded-lg border border-slate-200 bg-surface p-4 hover:shadow-md hover:border-brand/40 transition">
                 <div className="w-16 shrink-0 aspect-[733/1024] rounded bg-gradient-to-br from-ink to-brand overflow-hidden">
                   {/* eslint-disable-next-line @next/next/no-img-element -- arte de catálogos externos */}
                   {cover && <img src={cover} alt="" className="w-full h-full object-cover" />}
